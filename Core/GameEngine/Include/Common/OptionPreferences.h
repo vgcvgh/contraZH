@@ -39,6 +39,16 @@
 typedef UnsignedInt CursorCaptureMode;
 typedef UnsignedInt ScreenEdgeScrollMode;
 
+#ifdef RTS_ZEROHOUR
+enum AttackMode CPP_11(: Int)
+{
+	AttackMode_Normal = 0,
+	AttackMode_Smart,
+	AttackMode_Count,
+	AttackMode_Default = AttackMode_Normal
+};
+#endif
+
 // TheSuperHackers @feature How targeted commands (guard, attack move, abilities) are triggered.
 // Only affects hotkey activation -- a mouse click on a cameo leaves the cursor over the control
 // bar, where there is no world position to cast at, so it always uses the normal two step flow.
@@ -61,7 +71,11 @@ enum BuildTimerDisplayMode CPP_11(: Int)
 	BuildTimerDisplayMode_Auto,				///< seconds under a minute, M:SS above it
 
 	BuildTimerDisplayMode_Count,
+#ifdef RTS_ZEROHOUR
+	BuildTimerDisplayMode_Default = BuildTimerDisplayMode_Seconds
+#else
 	BuildTimerDisplayMode_Default = BuildTimerDisplayMode_None
+#endif
 };
 
 // Which orders draw a line from each selected unit to its destination.
@@ -150,6 +164,11 @@ public:
 	BuildTimerDisplayMode getBuildTimerDisplayMode() const;
 	ActionLineMode getActionLineMode() const;
 	CastMode getCastMode() const;
+#ifdef RTS_ZEROHOUR
+	AttackMode getAttackMode() const;
+	Bool getAttackQuickCast(void) const;
+	Bool getAutoAttackInRange(void) const;
+#endif
 	Bool getSelectionCircleEnabled() const;
 	// Options.ini: DefensesRangeCircle = Yes rings the attack range of an armed structure being placed
 	Bool getDefensesRangeCircleEnabled() const;

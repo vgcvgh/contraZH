@@ -266,14 +266,11 @@ AlliedDecalMode OptionPreferences::getAlliedDecalMode(void) const
 // Options.ini: KeyboardOverlay = Yes
 Bool OptionPreferences::getKeyboardOverlayEnabled(void) const
 {
-	OptionPreferences::const_iterator it = find("KeyboardOverlay");
-	if (it == end())
-		return FALSE;
-
-	if (stricmp(it->second.str(), "yes") == 0) {
-		return TRUE;
-	}
-	return FALSE;
+#ifdef RTS_ZEROHOUR
+	return getBool("KeyboardOverlay", TRUE);
+#else
+	return getBool("KeyboardOverlay", FALSE);
+#endif
 }
 
 Bool OptionPreferences::getRightMouseScrollWithAlternateMouseEnabled() const
@@ -327,21 +324,22 @@ Bool OptionPreferences::getGridHotkeyUnitOrders(void) const
 // every selected object.
 Bool OptionPreferences::getSelectionCircleEnabled(void) const
 {
-	OptionPreferences::const_iterator it = find("SelectionCircle");
-	if (it == end())
-		return FALSE;
-
-	if (stricmp(it->second.str(), "yes") == 0) {
-		return TRUE;
-	}
-	return FALSE;
+#ifdef RTS_ZEROHOUR
+	return getBool("SelectionCircle", TRUE);
+#else
+	return getBool("SelectionCircle", FALSE);
+#endif
 }
 
 // TheSuperHackers @feature Options.ini: DefensesRangeCircle = Yes rings the attack range of an
 // armed structure while it is being placed.
 Bool OptionPreferences::getDefensesRangeCircleEnabled(void) const
 {
+#ifdef RTS_ZEROHOUR
+	return getBool("DefensesRangeCircle", TRUE);
+#else
 	return getBool("DefensesRangeCircle", FALSE);
+#endif
 }
 
 // TheSuperHackers @feature Options.ini: ObjectDecals = No suppresses the decals objects ask for
@@ -653,6 +651,28 @@ Bool OptionPreferences::getSmartCommandGroupEnabled(void) const
 	return getBool("SmartCommandGroup", TRUE);
 }
 
+#ifdef RTS_ZEROHOUR
+Bool OptionPreferences::getAutoAttackInRange(void) const
+{
+	return getBool("AutoAttackInRange", TRUE);
+}
+
+Bool OptionPreferences::getAttackQuickCast(void) const
+{
+	return getBool("AttackQuickCast", TRUE);
+}
+
+AttackMode OptionPreferences::getAttackMode(void) const
+{
+	OptionPreferences::const_iterator it = find("AttackMode");
+	if (it != end() && (stricmp(it->second.str(), "Smart") == 0 || it->second == "1"))
+	{
+		return AttackMode_Smart;
+	}
+	return AttackMode_Default;
+}
+#endif
+
 // TheSuperHackers @feature Options.ini: CastMode = Normal | QuickCast | QuickCastWithIndicator
 CastMode OptionPreferences::getCastMode(void) const
 {
@@ -784,7 +804,13 @@ Bool OptionPreferences::getDoubleClickAttackMoveEnabled()
 {
 	OptionPreferences::const_iterator it = find("UseDoubleClickAttackMove");
 	if( it == end() )
+	{
+#ifdef RTS_ZEROHOUR
+		return FALSE;
+#else
 		return TheGlobalData->m_doubleClickAttackMove;
+#endif
+	}
 
 	if( stricmp( it->second.str(), "yes" ) == 0 )
 		return TRUE;

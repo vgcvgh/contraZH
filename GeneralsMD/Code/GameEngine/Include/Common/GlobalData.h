@@ -205,6 +205,9 @@ public:
 	// TheSuperHackers @feature Hotkey activation behaviour for targeted commands.
 	// Holds a CastMode; stored as Int to avoid pulling OptionPreferences.h in here.
 	Int m_castMode;
+	Int m_attackMode;
+	Bool m_attackQuickCast;
+	Bool m_autoAttackInRange;
 	// TheSuperHackers @feature Draw a green hexagon under selected objects.
 	Bool m_selectionCircleEnabled;
 	// TheSuperHackers @feature Ring the attack range of an armed structure while it is being placed.
@@ -243,6 +246,9 @@ public:
 	Bool m_smartCommandGroup;
 	Int m_actionLineMode;						///< holds an ActionLineMode
 	Bool m_doubleClickAttackMove;
+	Bool m_smartAttackMove;
+	Real m_smartAttackCursorRadius;
+	Real m_attackMoveAcquireRadius;
 	Bool m_rightMouseAlwaysScrolls;
 	Int m_jpegQuality; // TheSuperHackers @feature Quality for JPEG screenshots.
 	Bool m_useWaterPlane;

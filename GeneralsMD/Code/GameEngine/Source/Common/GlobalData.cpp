@@ -228,6 +228,9 @@ static const char *DistanceFogPresetNames[] = { "SUN", "DESERT", "FUTURISTIC", "
 
 /*static*/ const FieldParse GlobalData::s_GlobalDataFieldParseTable[] =
 {
+	{ "SmartAttackMove", INI::parseBool, nullptr, offsetof( GlobalData, m_smartAttackMove ) },
+	{ "SmartAttackCursorRadius", INI::parseReal, nullptr, offsetof( GlobalData, m_smartAttackCursorRadius ) },
+	{ "AttackMoveAcquireRadius", INI::parseReal, nullptr, offsetof( GlobalData, m_attackMoveAcquireRadius ) },
 	{ "Windowed",									INI::parseBool,				nullptr,			offsetof( GlobalData, m_windowed ) },
 	{ "XResolution",							INI::parseInt,				nullptr,			offsetof( GlobalData, m_xResolution ) },
 	{ "YResolution",							INI::parseInt,				nullptr,			offsetof( GlobalData, m_yResolution ) },
@@ -1622,6 +1625,9 @@ GlobalData::GlobalData()
 	m_alliedDecalMode = AlliedDecalMode_Default;
 	m_buildTimerDisplayMode = BuildTimerDisplayMode_Default;
 	m_castMode = CastMode_Default;
+	m_attackMode = AttackMode_Default;
+	m_attackQuickCast = TRUE;
+	m_autoAttackInRange = TRUE;
 	m_selectionCircleEnabled = FALSE;
 	m_defensesRangeCircle = FALSE;
 	m_objectDecalsEnabled = TRUE;
@@ -1643,6 +1649,9 @@ GlobalData::GlobalData()
 	m_smartCommandGroup = TRUE;
 	m_actionLineMode = ActionLineMode_Default;
 	m_doubleClickAttackMove = FALSE;
+	m_smartAttackMove = FALSE;
+	m_smartAttackCursorRadius = 100.0f;
+	m_attackMoveAcquireRadius = 150.0f;
 
 	m_useOldMoveSpeed = TRUE;
 
@@ -2013,6 +2022,9 @@ void GlobalData::parseGameDataDefinition( INI* ini )
 	TheWritableGlobalData->m_alliedDecalMode = optionPref.getAlliedDecalMode();
 	TheWritableGlobalData->m_buildTimerDisplayMode = optionPref.getBuildTimerDisplayMode();
 	TheWritableGlobalData->m_castMode = optionPref.getCastMode();
+	TheWritableGlobalData->m_attackMode = optionPref.getAttackMode();
+	TheWritableGlobalData->m_attackQuickCast = optionPref.getAttackQuickCast();
+	TheWritableGlobalData->m_autoAttackInRange = optionPref.getAutoAttackInRange();
 	TheWritableGlobalData->m_selectionCircleEnabled = optionPref.getSelectionCircleEnabled();
 	TheWritableGlobalData->m_defensesRangeCircle = optionPref.getDefensesRangeCircleEnabled();
 	TheWritableGlobalData->m_objectDecalsEnabled = optionPref.getObjectDecalsEnabled();
