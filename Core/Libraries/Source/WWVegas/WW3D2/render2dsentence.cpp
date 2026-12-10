@@ -71,6 +71,7 @@ Render2DSentenceClass::Render2DSentenceClass () :
 	LockedStride (0),
 	TextureSizeHint (0),
 	WrapWidth (0),
+	LineSpacing (0),
 	Centered (false),
 	DrawExtents (0, 0, 0, 0),
 	ParseHotKey( false ),
@@ -985,7 +986,7 @@ void	Render2DSentenceClass::Build_Sentence_Centered (const WCHAR *text, int *hkX
 		// reset our cursor and add a line of text to the cursor position
 		//
 		Cursor.X = 0;
-		Cursor.Y += char_height;
+		Cursor.Y += char_height + LineSpacing;
 		line_width = 0;
 		}
 
@@ -1107,19 +1108,19 @@ Vector2	Render2DSentenceClass::Build_Sentence_Not_Centered (const WCHAR *text, i
 					//
 					if ((Cursor.X + word_width) >= WrapWidth) {
 						Cursor.X = 0;
-						Cursor.Y += char_height;
+						Cursor.Y += char_height + LineSpacing;
 						calcHotKeyX = true;
 					}
 				}
 
 			} else if (ch == L'\n') {
 				Cursor.X = 0;
-				Cursor.Y += char_height;
+				Cursor.Y += char_height + LineSpacing;
 			} else if (ch == 0) {
 				break;
 			} else if (wordBiggerThenLine){ // we've entered this loop because we're greater then the wordwrap so we need to force a wordwrap
 				Cursor.X = 0;
-				Cursor.Y += char_height;
+				Cursor.Y += char_height + LineSpacing;
 			}
 
 

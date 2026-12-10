@@ -173,6 +173,15 @@ public:
 
 	void	Set_Location( const Vector2 & loc );
 	void	Set_Base_Location( const Vector2 & loc );
+	bool Set_Line_Spacing(int spacing)
+	{
+		if (LineSpacing == spacing)
+		{
+			return false;
+		}
+		LineSpacing = spacing;
+		return true;
+	}
 	bool	Set_Wrapping_Width (float width)					{ if(WrapWidth == width)
 																											return false;
 																										WrapWidth = width;
@@ -277,6 +286,7 @@ private:
 	SurfaceClass *							CurSurface;
 	bool												MonoSpaced;
 	float												WrapWidth;
+	int LineSpacing;
 	bool												Centered;			// Determines whether or not to center each line
 	RectClass										ClipRect;
 	RectClass										DrawExtents;
