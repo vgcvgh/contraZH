@@ -103,8 +103,11 @@ protected:
 //-------------------------------------------------------------------------------------------------
 inline void DefaultProductionExitUpdate::setRallyPoint( const Coord3D *pos )
 {
-	m_rallyPoint = *pos;
-	m_rallyPointExists = true;
+	m_rallyPointExists = pos != nullptr;
+	if (pos)
+	{
+		m_rallyPoint = *pos;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
