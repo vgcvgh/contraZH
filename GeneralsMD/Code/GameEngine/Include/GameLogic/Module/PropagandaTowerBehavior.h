@@ -95,8 +95,11 @@ public:
 	virtual DisabledMaskType getDisabledTypesToProcess() const override { return DISABLEDMASK_ALL; }
 
 	// our own public module methods
+	Real getPresentationRadius() const { return getPropagandaTowerBehaviorModuleData()->m_scanRadius; }
 
 protected:
+	Bool canAffect(Object *target) const;
+	Bool hasEffectUpgrade() const;
 
 	virtual void removeAllInfluence();			///< remove any influence we had on all objects we've affected
 	virtual void doScan();									///< do a scan

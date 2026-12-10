@@ -60,10 +60,16 @@ public:
 	virtual UpdateSleepTime update() override;
 
 	void doTempWeaponBonus( WeaponBonusConditionType status, UnsignedInt duration, TintStatus tintStatus = TINT_STATUS_INVALID);
+	WeaponBonusConditionType getBonus() const { return m_currentBonus; }
+	void trackUnderlyingBonus(Bool active) { m_underlyingBonus = active; }
+	UnsignedInt getExpiryFrame() const { return m_frameToRemove; }
+	UnsignedInt getDurationFrames() const { return m_durationFrames; }
 
 protected:
 	WeaponBonusConditionType m_currentBonus;
 	TintStatus m_currentTint;
+	Bool m_underlyingBonus; // A group, upgrade or other persistent source also grants m_currentBonus.
 	UnsignedInt m_frameToRemove;
+	UnsignedInt m_durationFrames;
 	void clearTempWeaponBonus();
 };

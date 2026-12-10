@@ -141,6 +141,7 @@ public:
 	virtual UpdateSleepTime update() override;
 	virtual DisabledMaskType getDisabledTypesToProcess() const override { return MAKE_DISABLED_MASK( DISABLED_HELD ); }
 
+	Real getPresentationRadius() const { return !m_stopped && isUpgradeActive() ? getAutoHealBehaviorModuleData()->m_radius : 0.0f; }
 	void stopHealing();
 	void undoUpgrade(); ///<pretend like we have not been activated yet, so we can be reactivated later
 

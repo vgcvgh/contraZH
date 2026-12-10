@@ -19,6 +19,10 @@ Each BuffTemplate has
 
 ### Generic Parameters
 
+- DisplayName = "Effect name" supplies the optional selected-unit HUD label.
+- DisplayIcon = MappedImageName supplies the optional HUD image.
+- DisplayDisposition = -1, 0 or 1 sets harmful, automatic or beneficial presentation. These fields do not change gameplay.
+- The local [selected-unit status panel](contraZH-Unit-Status.md) reads each active effect's expiry and stack count.
 - MaxStacksSize = 1  ; Maximum number of stacks that can be applied
 - HasPriorityOver = <BuffSystem names>  ; The BuffTemplate will override active buffs listed here if they are applied on the same object.
 

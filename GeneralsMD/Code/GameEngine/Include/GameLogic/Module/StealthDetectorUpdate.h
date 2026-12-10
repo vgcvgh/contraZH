@@ -98,6 +98,7 @@ public:
 	virtual UpgradeModuleInterface* getUpgrade() override { return this; }
 
 	Bool isSDEnabled() const { return m_enabled; }
+	Real getPresentationRadius() const { return m_enabled && isUpgradeActive() ? getStealthDetectorUpdateModuleData()->m_detectionRange : -1.0f; }
 	void setSDEnabled( Bool enabled );
 	virtual UpdateSleepTime update() override;
 	virtual DisabledMaskType getDisabledTypesToProcess() const override { return MAKE_DISABLED_MASK( DISABLED_HELD ); }

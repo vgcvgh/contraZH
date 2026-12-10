@@ -109,6 +109,9 @@ public:
 	// Disabled conditions to process (we should still poison disabled things)
 	virtual DisabledMaskType getDisabledTypesToProcess() const override { return DISABLEDMASK_ALL; }
 
+	UnsignedInt getPoisonExpiryFrame() const { return m_poisonOverallStopFrame; }
+	UnsignedInt getPoisonDuration() const { return getPoisonedBehaviorModuleData()->getDuration(m_activeTier); }
+
 	// Shared with GasBehavior, so both read attacker upgrades the same way
 	static void findAttacker( const DamageInfo *damageInfo, const Object *&attacker, const Player *&player );
 	static Bool attackerHasUpgrade( const UpgradeTemplate *upgrade, const Player *player, const Object *attacker );
