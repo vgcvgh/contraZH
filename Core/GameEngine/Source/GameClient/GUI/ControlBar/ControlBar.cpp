@@ -3008,6 +3008,157 @@ void ControlBar::setPortraitByObject( Object *obj )
 /** Show a rally point marker at the world location specified.  If no location is specified
 	* any marker that we might have visible is hidden */
 // ------------------------------------------------------------------------------------------------
+#ifdef RTS_ZEROHOUR
+void ControlBar::previewRallyPoint(const Coord3D *position, Object *target)
+{
+	if (!position || !TheInGameUI)
+	{
+		return;
+	}
+	Bool acceptedTarget = FALSE;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+	{
+		Object *source = (*it)->getObject();
+		if (!source || !source->isLocallyControlled() || !source->getObjectExitInterface())
+		{
+			continue;
+		}
+		RallyPreview &preview = m_rallyPreviews[source->getID()];
+		preview.target = Object::isRallyDestination(source, target) ? target->getID() : INVALID_ID;
+		preview.position = preview.target != INVALID_ID ? *target->getPosition() : *position;
+		preview.frame = TheGameClient->getFrame();
+		acceptedTarget = acceptedTarget || preview.target != INVALID_ID;
+	}
+	if (acceptedTarget && target->getDrawable())
+	{
+		target->getDrawable()->flashAsSelected();
+	}
+	updateRallyPointDisplay();
+}
+
+Bool ControlBar::getDisplayedRallyPoint(Object *source, Coord3D &position, Object *&target)
+{
+	target = nullptr;
+	ExitInterface *exit = source ? source->getObjectExitInterface() : nullptr;
+	const Coord3D *rally = exit ? exit->getRallyPoint() : nullptr;
+	if (!source || source->isEffectivelyDead())
+	{
+		return FALSE;
+	}
+	std::map<ObjectID, RallyPreview>::iterator it = m_rallyPreviews.find(source->getID());
+	if (it != m_rallyPreviews.end())
+	{
+		const RallyPreview &preview = it->second;
+		const Bool acknowledged = rally && source->getRallyTargetID() == preview.target &&
+			fabsf(rally->x - preview.position.x) < 0.5f && fabsf(rally->y - preview.position.y) < 0.5f;
+		if (acknowledged || TheGameClient->getFrame() - preview.frame > 120)
+		{
+			m_rallyPreviews.erase(it);
+		}
+		else
+		{
+			position = preview.position;
+			target = TheGameLogic->findObjectByID(preview.target);
+			if (preview.target == INVALID_ID)
+			{
+				RallyPreviewPath::keepFlagOutside(source, position);
+			}
+			return preview.target == INVALID_ID || Object::isRallyDestination(source, target);
+		}
+	}
+	if (!rally)
+	{
+		return FALSE;
+	}
+	position = *rally;
+	target = TheGameLogic->findObjectByID(source->getRallyTargetID());
+	if (source->getRallyTargetID() == INVALID_ID)
+	{
+		RallyPreviewPath::keepFlagOutside(source, position);
+	}
+	return source->getRallyTargetID() == INVALID_ID || Object::isRallyDestination(source, target);
+}
+
+void ControlBar::updateRallyPointDisplay()
+{
+	for (std::map<ObjectID, RallyPreview>::iterator it = m_rallyPreviews.begin(); it != m_rallyPreviews.end();)
+	{
+		if (!TheGameLogic->findObjectByID(it->first) || TheGameClient->getFrame() - it->second.frame > 120)
+		{
+			m_rallyPreviews.erase(it++);
+		}
+		else
+		{
+			++it;
+		}
+	}
+	std::vector<Coord3D> positions;
+	std::set<DrawableID> nextTargets;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+	{
+		Object *source = (*it)->getObject();
+		Coord3D position;
+		Object *target = nullptr;
+		if (source && source->getControllingPlayer() == getCurrentlyViewedPlayer() &&
+			getDisplayedRallyPoint(source, position, target))
+		{
+			if (!target)
+			{
+				positions.push_back(position);
+			}
+			else if (TheGlobalData->m_smartAttackMove && target->isKindOf(KINDOF_STRUCTURE) && target->getDrawable())
+			{
+				Drawable *destination = target->getDrawable();
+				if (nextTargets.insert(destination->getID()).second)
+				{
+					destination->setRallyTargetHighlighted(TRUE);
+				}
+			}
+		}
+	}
+	for (std::set<DrawableID>::const_iterator it = m_rallyTargetDrawables.begin(); it != m_rallyTargetDrawables.end(); ++it)
+	{
+		if (nextTargets.count(*it) == 0)
+		{
+			Drawable *destination = TheGameClient->findDrawableByID(*it);
+			if (destination)
+			{
+				destination->setRallyTargetHighlighted(FALSE);
+			}
+		}
+	}
+	m_rallyTargetDrawables.swap(nextTargets);
+	for (std::vector<DrawableID>::iterator it = m_rallyPointDrawableIDs.begin(); it != m_rallyPointDrawableIDs.end();)
+	{
+		Drawable *marker = TheGameClient->findDrawableByID(*it);
+		Bool keep = FALSE;
+		for (size_t i = 0; marker && i < positions.size(); ++i)
+		{
+			keep = keep || (fabsf(marker->getPosition()->x - positions[i].x) < 0.1f &&
+				fabsf(marker->getPosition()->y - positions[i].y) < 0.1f);
+		}
+		if (!keep)
+		{
+			if (marker)
+			{
+				TheGameClient->destroyDrawable(marker);
+			}
+			it = m_rallyPointDrawableIDs.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+	for (size_t i = 0; i < positions.size(); ++i)
+	{
+		showRallyPoint(&positions[i]);
+	}
+}
+#endif
+
 void ControlBar::showRallyPoint(const Coord3D* loc)
 {
 	// if loc is null, destroy any rally point drawable we have shown
@@ -3055,6 +3206,17 @@ void ControlBar::showRallyPoint(const Coord3D* loc)
 	marker->setDrawableStatus(DRAWABLE_STATUS_NO_SAVE);
 	m_rallyPointDrawableIDs.push_back(marker->getID());
 
+#ifdef RTS_ZEROHOUR
+	Coord3D anchor = *loc;
+	const PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(loc);
+	anchor.z = TheTerrainLogic->getLayerHeight(loc->x, loc->y, layer);
+	Real waterZ = 0.0f;
+	if (TheTerrainLogic->isUnderwater(loc->x, loc->y, &waterZ))
+	{
+		anchor.z = max(anchor.z, waterZ);
+	}
+	marker->setPosition(&anchor);
+#else
 	// Adapt position to water height if under water
 	Real waterZ{ 0 };
 	if (TheTerrainLogic->isUnderwater(loc->x, loc->y, &waterZ)) {
@@ -3066,8 +3228,12 @@ void ControlBar::showRallyPoint(const Coord3D* loc)
 		// set the position of the rally point drawble to the position passed in
 		marker->setPosition(loc);
 	}
+#endif
 	marker->setOrientation(TheGlobalData->m_downwindAngle); // To blow down wind -- ML
 
+#ifdef RTS_ZEROHOUR
+	marker->setIndicatorColor(GameMakeColor(255, 255, 255, 255));
+#else
 	// set the marker colors to that of the local player
 	Player* player = getCurrentlyViewedPlayer();
 	if (player)
@@ -3077,6 +3243,7 @@ void ControlBar::showRallyPoint(const Coord3D* loc)
 		else
 			marker->setIndicatorColor(player->getPlayerColor());
 	}
+#endif
 }
 
 // ------------------------------------------------------------------------------------------------
