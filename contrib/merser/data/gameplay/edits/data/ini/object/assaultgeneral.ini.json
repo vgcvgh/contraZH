@@ -1,0 +1,22 @@
+{
+  "path": "data/ini/object/assaultgeneral.ini",
+  "baseSha256": "72f36d12112d3cab1452241ee9e2a7a93a784adf4dcb51322231795ab584e60c",
+  "hunks": [
+    {
+      "before": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n  End\n\n  Prerequisites\n    Science = SCIENCE_ASLT\n  End\n",
+      "after": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n    ProducedUnitsFollow = Yes\n  End\n\n  Prerequisites\n    Science = SCIENCE_ASLT\n  End\n"
+    },
+    {
+      "before": "    SubdualDamageHealRate = 500\n    SubdualDamageHealAmount = 92\n  End\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n",
+      "after": "    SubdualDamageHealRate = 500\n    SubdualDamageHealAmount = 92\n  End\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    ProducedUnitsFollow = Yes\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n"
+    },
+    {
+      "before": "    UnderConstruction  = UnderConstructionLoop\n  End\n\n  ; *** ENGINEERING Parameters ***\n  RadarPriority = STRUCTURE\n  KindOf        = PRELOAD STRUCTURE SELECTABLE IMMOBILE SCORE CAPTURABLE MP_COUNT_FOR_VICTORY FS_TECHNOLOGY\n\n  Body = StructureBody ModuleTag_05\n    MaxHealth               = 3000.0\n    InitialHealth           = 3000.0\n    SubdualDamageCap        = 3500\n",
+      "after": "    UnderConstruction  = UnderConstructionLoop\n  End\n\n  ; *** ENGINEERING Parameters ***\n  RadarPriority = STRUCTURE\n  KindOf        = PRELOAD STRUCTURE SELECTABLE IMMOBILE SCORE CAPTURABLE MP_COUNT_FOR_VICTORY FS_TECHNOLOGY AUTO_RALLYPOINT\n\n  Body = StructureBody ModuleTag_05\n    MaxHealth               = 3000.0\n    InitialHealth           = 3000.0\n    SubdualDamageCap        = 3500\n"
+    },
+    {
+      "before": "\n  Behavior = InstantDeathBehavior ModuleTag_09\n    FX = FX_GLAStructureMediumDeath\n    OCL = OCL_GLAAsltBuildingExplode\n    ExemptStatus = UNDER_CONSTRUCTION\n  End\n\n  Behavior = ProductionUpdate ModuleTag_10\n  End\n\n",
+      "after": "\n  Behavior = InstantDeathBehavior ModuleTag_09\n    FX = FX_GLAStructureMediumDeath\n    OCL = OCL_GLAAsltBuildingExplode\n    ExemptStatus = UNDER_CONSTRUCTION\n  End\n\n  Behavior = DefaultProductionExitUpdate ModuleTag_LocalRallyExit\n    UnitCreatePoint = X:0.0 Y:0.0 Z:0.0\n    NaturalRallyPoint = X:90.0 Y:0.0 Z:0.0\n  End\n\n  Behavior = ProductionUpdate ModuleTag_10\n  End\n\n"
+    }
+  ]
+}

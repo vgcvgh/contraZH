@@ -1,0 +1,10 @@
+{
+  "path": "data/ini/ingameui.ini",
+  "baseSha256": "aa1eeea6f28835de9a2f4e8f896d25942041bc4ad6938b2a17c6a83175d1b0c1",
+  "hunks": [
+    {
+      "before": ";In-Game UI\n;\n;------------------------------------------------------------------------------\n\nInGameUI\n  MaxSelectionSize               = 0 ; <1 to disable\n  MessageColor1                  = R:255 G:255 B:255\n  MessageColor2                  = R:255 G:210 B:100\n  MessagePosition                = X:10 Y:10\n  MessageFont                    = Arial\n",
+      "after": ";In-Game UI\n;\n;------------------------------------------------------------------------------\n\nInGameUI\n  RadiusCursor ATTACK_DAMAGE_AREA4\n    Texture = SCCAttackMovePreview\n    Style = SHADOW_ALPHA_DECAL\n    OpacityMin = 65%\n    OpacityMax = 65%\n    OpacityThrobTime = 1000\n    Color = R:255 G:30 B:30 A:255\n    OnlyVisibleToOwningPlayer = Yes\n  End\n  MaxSelectionSize               = 0 ; <1 to disable\n  MessageColor1                  = R:255 G:255 B:255\n  MessageColor2                  = R:255 G:210 B:100\n  MessagePosition                = X:10 Y:10\n  MessageFont                    = Arial\n"
+    }
+  ]
+}

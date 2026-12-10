@@ -1,0 +1,14 @@
+{
+  "path": "data/ini/object/system.ini",
+  "baseSha256": "1bb80d613928b400d062c84a5da5a5aeb44678bb281b42b50a8f2c09d746ed05",
+  "hunks": [
+    {
+      "before": "    DefaultConditionState\n      Model             = EXShield\n      Animation         = EXShield.EXShield\n      AnimationMode     = LOOP\n    End\n   DisruptionShader = Yes\n   DisruptionRingStrength = 0\n   DisruptionMask = 10\n   DisruptionGlitch = 0\n  End\n\n  TransportSlotCount = 1\n\n  ArmorSet\n",
+      "after": "    DefaultConditionState\n      Model             = EXShield\n      Animation         = EXShield.EXShield\n      AnimationMode     = LOOP\n    End\n  End\n\n  TransportSlotCount = 1\n\n  ArmorSet\n"
+    },
+    {
+      "before": "    MaxHealth = 1\n    InitialHealth = 1\n  End\n\n  Behavior = GrantTemporaryStealthBehavior ModuleTag_02\n    ActivateOnCreate = Yes\n    Duration         = 1034\n    Radius           = 500\n    KindOf           = INFANTRY VEHICLE\n    ForbiddenKindOf  = AIRCRAFT\n",
+      "after": "    MaxHealth = 1\n    InitialHealth = 1\n  End\n\n  Behavior = GrantTemporaryStealthBehavior ModuleTag_02\n    IsAura = Yes\n    ActivateOnCreate = Yes\n    Duration         = 1034\n    Radius           = 500\n    KindOf           = INFANTRY VEHICLE\n    ForbiddenKindOf  = AIRCRAFT\n"
+    }
+  ]
+}

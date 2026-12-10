@@ -1,0 +1,14 @@
+{
+  "path": "data/ini/commandbutton.ini",
+  "baseSha256": "43fdf5738d153af5942ce53e8831102735cdb15186c10406a1e3d126ddfadee3",
+  "hunks": [
+    {
+      "before": "\nCommandButton Command_AttackMove\n  Command                 = ATTACK_MOVE\n  Options                 = OK_FOR_MULTI_SELECT NEED_TARGET_POS\n  TextLabel     = CONTROLBAR:AttackMove\n  ButtonImage   = SSAttackMove2\n  ButtonBorderType = SYSTEM\n  DescriptLabel = CONTROLBAR:ToolTipAttackMove\n  CursorName              = AttackMove\n  InvalidCursorName       = GenericInvalid\nEnd\n\nCommandButton Command_Stop\n  Command                 = STOP\n  Options                 = OK_FOR_MULTI_SELECT\n",
+      "after": "\nCommandButton Command_AttackMove\n  Command                 = ATTACK_MOVE\n  Options                 = OK_FOR_MULTI_SELECT NEED_TARGET_POS\n  TextLabel     = CONTROLBAR:AttackMove\n  ButtonImage   = SSAttackSwordsLocal\n  ButtonBorderType = SYSTEM\n  DescriptLabel = CONTROLBAR:ToolTipAttackMove\n  CursorName              = AttackMove\n  InvalidCursorName       = GenericInvalid\n  RadiusCursorType = ATTACK_DAMAGE_AREA4\n  TargetDecalRadius = 40\nEnd\n\nCommandButton Command_Stop\n  Command                 = STOP\n  Options                 = OK_FOR_MULTI_SELECT\n"
+    },
+    {
+      "before": "  TextLabel     = CONTROLBAR:AC150\n  ButtonImage   = SAAC150\n  ButtonBorderType = BUILD \n  DescriptLabel    = CONTROLBAR:ToolTipUSABuildAC150\nEnd\n",
+      "after": "  TextLabel     = CONTROLBAR:AC150\n  ButtonImage   = SAAC150\n  ButtonBorderType = BUILD \n  DescriptLabel    = CONTROLBAR:ToolTipUSABuildAC150\nEnd\n\nCommandButton Command_LocalTunnelAutoExit\n  Command = TOGGLE_TUNNEL_AUTO_POP\n  ButtonImage = SUEvacBus\n  ButtonBorderType = ACTION\nEnd\n"
+    }
+  ]
+}

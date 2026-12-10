@@ -1,0 +1,14 @@
+{
+  "path": "data/ini/object/chemicalgeneral.ini",
+  "baseSha256": "34f84a8873f41606583cc7e9d4ea814d9eb8688b07306fbee7526d1bad62dece",
+  "hunks": [
+    {
+      "before": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n  End\n\n  Prerequisites\n    Science = SCIENCE_CHEM\n  End\n",
+      "after": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n    ProducedUnitsFollow = Yes\n  End\n\n  Prerequisites\n    Science = SCIENCE_CHEM\n  End\n"
+    },
+    {
+      "before": "    SubdualDamageHealRate = 500\n    SubdualDamageHealAmount = 92\n  End\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n",
+      "after": "    SubdualDamageHealRate = 500\n    SubdualDamageHealAmount = 92\n  End\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    ProducedUnitsFollow = Yes\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n"
+    }
+  ]
+}

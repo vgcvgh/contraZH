@@ -1,0 +1,530 @@
+[
+  {
+    "package": "gameplay",
+    "path": "data/ini/commandbutton.ini",
+    "sha256": "c60ec44cd285ebd527705ce394a08537a7f1bec00a45bfd010b73c15af6cfc39",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/ingameui.ini",
+    "sha256": "6cc069955b4b02af4a9c67005eb977b76ffacdf105d0e2d176b05fb56172def2",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "window/menus/optionsmenu.wnd",
+    "sha256": "dcab072bcc602a1ef4d9716dab721104bf176e0d70eb516ef53c5ae0d357bbb1",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/commandset.ini",
+    "sha256": "65e0f64421aaab0866617d7f4285ee2a248af5adb50638b6073bf1677e8dafc8",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/object/system.ini",
+    "sha256": "9bf90b275c941f3f05b4fb4c0161be819f1d2f412cde1c760d097cb30fb09d20",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/object/assaultgeneral.ini",
+    "sha256": "51d7d03275c4bb52d0b515a84b93885364f69d775ea1281427ee86ba534ed70c",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/object/chemicalgeneral.ini",
+    "sha256": "fceee17ce6ee6cbc315c19d8f3609fe05f785ca3669ae944d116cb9e21d4255e",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/object/stealthgeneral.ini",
+    "sha256": "6b969cd687df3eed8071d303682a9622074c56e3f65a54af9fa2ebf0960fea82",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/object/demogeneral.ini",
+    "sha256": "b9811b110e15e7296377dde78bcdfe7c72f03424358a9a2318993c785c3a9d04",
+    "source": "context edits"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/attackrangelocal32.tga",
+    "sha256": "5c651e18e936b25f285f59d0b52cc12050c8b49bee4adb9e871e689d7fce571d",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/localhordeinfantry.tga",
+    "sha256": "7ddb8db878a398213ec7d20ebcf3e5ff381f9586c76efde662dce19c952f6361",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/localqueueattack.tga",
+    "sha256": "9b64a3201d329b2402db7c086b573f3927db8c177d89f6e6c0ec61752b4c20e9",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/localqueuemove.tga",
+    "sha256": "6e7e7450aebacb57a9a1693ff53b03893b660e1d1e5ce15f7dd98d4ff6bd83e5",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/localtooltipstats.tga",
+    "sha256": "54dd474f1f2f46afae6fa8f41cd17e7d8fc128be7fe89859791a2812a0abc7d5",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/merserradar106.tga",
+    "sha256": "f169740e6787f19c791d89e7ca6d4680bbc235f715c359f8927b2bc3f92e1691",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/merserradar125.tga",
+    "sha256": "c00a96d062bd07c417e26a1d19d5483be1326263f27db061059ab373316d8af8",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/scattackswords.tga",
+    "sha256": "fca64b8d10e1ca2cd7f84f23a5a44b10e6f7f1a051424459f7ee56fe4b7eaa35",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccattackmovepreview.dds",
+    "sha256": "167c0a3736fb58d3fc959ea557ec78d295689c63b34362e2b6ae9ae009a5ca10",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccattackmovepreview.tga",
+    "sha256": "e1382ead59d801d64205c868560c9f07cb22c89a7d5be49be075fe43095412c7",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/scccaptureflag670000.tga",
+    "sha256": "b2fcefc3f2d9a6b798932af5204db870e570d98dff89ae456b2b2144860d2684",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/scccaptureflag680000.tga",
+    "sha256": "9d0af5be058eda1eb9d6201927b2776dc4a3a8b47e1e93a747fbfd248fae2bf9",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290000.tga",
+    "sha256": "f30c2343b662a7f04097c715d8e516fc4d6d4a221ede8201021d1286036d5399",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290001.tga",
+    "sha256": "02d8198fb77a2641f348f9d080d2a118c8fffb318f0b19f67d5fff440c6ec096",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290002.tga",
+    "sha256": "e045b919b57f443de9582a87a5bfa508c82a955b5f99ec8bf4a489bc0d0e0de2",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290003.tga",
+    "sha256": "1841592b982b7a06b05fdab6082bd69c2486ffd903b4662cde556f9e1acb4545",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290004.tga",
+    "sha256": "2b86b62b858b2c49fbdd88063c05cdba9e0628ada452e6ac408df02abc427348",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290005.tga",
+    "sha256": "33233bb937b4a84b1f68e9b7b293ed191eaf3c626d667ba596483216fbd6c5e5",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290006.tga",
+    "sha256": "c5b458a24e0af704a250e346fda92830a4132334b0f8f630fa51ec097ba8d528",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290007.tga",
+    "sha256": "2b86b62b858b2c49fbdd88063c05cdba9e0628ada452e6ac408df02abc427348",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290008.tga",
+    "sha256": "603c34002cdbebfda773989e17abc02364ec89f62040712590974a7cab7db725",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccforceattacklocal290009.tga",
+    "sha256": "f30c2343b662a7f04097c715d8e516fc4d6d4a221ede8201021d1286036d5399",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardclassic680000.tga",
+    "sha256": "c6a8f2a597a568832e672e598a7d8dd5f926c33b020407a2039abed0f0a9f4d2",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650000.tga",
+    "sha256": "f559809e5270ec36556538881eb3849779f3d8459f36d2f3eb678455d7ad9bbe",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650001.tga",
+    "sha256": "bd39805e753f5e7d0ae423cc35b9fc4b7b9275c0cc02780382e7c79f6ea90cfb",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650002.tga",
+    "sha256": "d4bcfb319d77fc9d3a64cbad0cd4693dda8b5ccc780d05bbd58c1712d5d3fd7c",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650003.tga",
+    "sha256": "a8d860997df7891dc4d6240bf5b13d75e2c9b55d1e12d03fec96977e755c784f",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650004.tga",
+    "sha256": "99c7d191c3de902773f7263405f2dc53c17dacb7a58a8edb83eb60389ca6da4a",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650005.tga",
+    "sha256": "fdfa46afc8c498a5da397930107e56a0e31a0fb0dbb01d507c94dc1e42e4c7f5",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650006.tga",
+    "sha256": "c26cf7cf747c2bbe7a1b2106ffff047acc5c6e1701494667b4c74200ec13da15",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650007.tga",
+    "sha256": "fdfa46afc8c498a5da397930107e56a0e31a0fb0dbb01d507c94dc1e42e4c7f5",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650008.tga",
+    "sha256": "99c7d191c3de902773f7263405f2dc53c17dacb7a58a8edb83eb60389ca6da4a",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650009.tga",
+    "sha256": "a8d860997df7891dc4d6240bf5b13d75e2c9b55d1e12d03fec96977e755c784f",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650010.tga",
+    "sha256": "d4bcfb319d77fc9d3a64cbad0cd4693dda8b5ccc780d05bbd58c1712d5d3fd7c",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardlocal650011.tga",
+    "sha256": "bd39805e753f5e7d0ae423cc35b9fc4b7b9275c0cc02780382e7c79f6ea90cfb",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardshield670000.tga",
+    "sha256": "9b36632a1b2890ed5b270dff4d47f74c43e92a7e3dd60cff9cdc3a682e3d57d8",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/sccguardwhite690000.tga",
+    "sha256": "ec19b844d9bbe2914abaaf776264e671386467dbe7d09979f0a2e9d3286092df",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/selectionfocuslocal32.tga",
+    "sha256": "cd4aa61d623a9ff419166cc425a871125c45534360f17991ebc2b31335df0ccb",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/selectionringlocal32.tga",
+    "sha256": "450feff159fd2d6786959302db9a0f54c2cd5b29784c3a033eaf2a1b99f608c3",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/ssstatuselitelocal.tga",
+    "sha256": "79b3e096c225f05733bdb2e1453eaa4fc32d15713a679601bd4a9bcc3204e262",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/ssstatusfrozenlocal.tga",
+    "sha256": "565efe378e58efd7508e0126997d7000d12d57b2095537920fa50ea7baf0eff7",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/ssstatusheldlocal.tga",
+    "sha256": "d2af05137e00381f9d3f70a8dc993b46a0519d1b4de1444f601919f9bb991c5b",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/ssstatusheroiclocal.tga",
+    "sha256": "2f2f67341a3c7f8296fe965a647ef6ee7f75c2a007880349a84d3b2052f63ad1",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/ssstatusunmannedlocal.tga",
+    "sha256": "2c5df44cfccc7b28b2e9f78cfc797b9d8ad20fca33cfbb6de0ff532e93deee13",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/ssstatusveteranlocal.tga",
+    "sha256": "b3ac89150528086e1bd93324a9d265e01f393ccda99dcf2590ad3951b9fd2f18",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/textures/unitrangelocal30.tga",
+    "sha256": "c14f5992813929869a73b2853e1547f8541c5cd8aade2fe2c07186011a9d7ae3",
+    "source": "included original or attributed texture"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/w3d/scatkhint0.w3d",
+    "sha256": "edb1ccc6c069aad898d92bfdd6acdb30eec9000c0c25ef76ec4b309c18be5428",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/w3d/scgrdhint0.w3d",
+    "sha256": "15f7e4619c997575ec9c5380aba5a5f3a07999c04c1f6b2ec6400c9f5a5559a8",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "art/w3d/scmovhint0.w3d",
+    "sha256": "d6f3f2e68bab532d73c5a00f448439843fa8ac08c00113515e62a408fb54c0a5",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/scccaptureflag67.ani",
+    "sha256": "a21efd9a21bb95468ae2b0e952427edab6b61305e80245289228715302ba65bc",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/scccaptureflag68.ani",
+    "sha256": "564d2e1fb377436d1113f0930f96858c36503ff4a457933097b301e72900d19c",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/sccforceattacklocal29.ani",
+    "sha256": "2d044b4c8c1514fb02245c4c9060619fb8395c092279caa479c40ea3dfff5620",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/sccguardclassic68.ani",
+    "sha256": "fa8c51b348106c3ede587fc0a13deb63aa54a5db38ce8f582f03b761d57f6150",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/sccguardlocal65.ani",
+    "sha256": "9ea167a4a4c75cbb8e2b809bf7162bc85d8526eca42935fc02bb4b1f5218aad2",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/sccguardshield67.ani",
+    "sha256": "821ff5a9b2d9dee126797ec26f30a9b0525d575343973d205eb7acfc7f2bfa17",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/cursors/sccguardwhite69.ani",
+    "sha256": "ea628cc25474b5248ce3dbd756059ee44f73ecc577192dd9f33905591eba728c",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/aidata/contra-smart-attack.ini",
+    "sha256": "e55ce48d24bbbbd8b927845de6bfea09a5defd15426bd7244eaa513df6ff0c66",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localattackswords.ini",
+    "sha256": "917f272776049cd0f813b874f1eb4ef5fd950a1ab570e83f4d223da6e486029f",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localcapture.ini",
+    "sha256": "18ee7f2040f9ced473b2fe6f9572b323d4c722252befdb97bfb62ba848ae6079",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localforceattack.ini",
+    "sha256": "afef507d1c7596bf5ca2314daccc783227dfd65fa3a540a6ad044762ed8d2b06",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localguard.ini",
+    "sha256": "9382afca0efefba949f441452f2e841dd702844cbca4fa91d6142618dabeb326",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localhordebufficons.ini",
+    "sha256": "9c384346d7e9efcf1a0a5366d6f7343947ca8a9ea8645d012c0d8d19252db1cc",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localqueueicons.ini",
+    "sha256": "c89bd7cada3d0f6a9ab799b40e2282bbe7b0f605d3b1d12e939d798b59f281d4",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localstatusicons.ini",
+    "sha256": "f48ff6b472c1cd4dfa43e1cfbd12330e464d9ac757e7a853b1eb4f568d6a4f3a",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/localtooltipstats.ini",
+    "sha256": "07f2230435a617ca1bacf76506d20a030adb5af20a7aa24da3dc9c0d113e95ca",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/merserradar106.ini",
+    "sha256": "ba78cbf14ef71bb18611c09254ddc58bd6fa90d330f21e527fc8b3d30558f127",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mappedimages/handcreated/merserradar125.ini",
+    "sha256": "6f3aef23bca644e58296bcfdab2081aeeb62c9330806e2492fd9075d7ad2f04c",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mouse/localcapture.ini",
+    "sha256": "66f039b867bd67a98d75d2837bc6303a7159f13c493bd4e5c0929c7a1c0683a9",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mouse/localforceattack.ini",
+    "sha256": "fe1ebfa3223e93df8e9da1eab0edd481a97d54ad61fd9f5086fab70633a78f81",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "gameplay",
+    "path": "data/ini/mouse/localguard.ini",
+    "sha256": "dac198030f43626ffd116bfec613f7373dc090839b2987cbaa3dfbdbb5108ad5",
+    "source": "included mapped image, cursor or AI settings"
+  },
+  {
+    "package": "control-bar",
+    "path": "window/controlbar.wnd",
+    "sha256": "2d3a6c37daa2d82264b264f39bfee9b8f4f16dcfb4437c23e69fb605cf2c655a",
+    "source": "context edits"
+  },
+  {
+    "package": "control-bar",
+    "path": "data/ini/controlbarscheme.ini",
+    "sha256": "54ffad3359a8624e079749c2ddd9f5c56f30c9f3cdde73bca4b6156281c22566",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "data/ini/mappedimages/handcreated/americacommandbarpro.ini",
+    "sha256": "8532e83e1073108ab4bd322061476a2b56ea6a140011b7b3813a484735a16be0",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "data/ini/mappedimages/handcreated/chinacommandbarpro.ini",
+    "sha256": "ce411a7ea78623e5b006ca00cc1ddc55182fb7fd9be4c35bb1b1c225bdcd590a",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "data/ini/mappedimages/handcreated/glacommandbarpro.ini",
+    "sha256": "99a0ff2e8cde5fc934e039872c18fab1b6541f6ec1489ac0bd7523c801b97be4",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "data/ini/mappedimages/handcreated/obscommandbarpro.ini",
+    "sha256": "ca256512239ffaa30d00b5aa0f7891db3d203725c49ce89e59aac6e0abeb11ad",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "window/genpowersshortcutbarchina.wnd",
+    "sha256": "544267ae2f49f2f2e79169e2de2094231e83359914d12d3edbedb0adcd90e020",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "window/genpowersshortcutbargla.wnd",
+    "sha256": "5d03d6d0b627b6587403b583c291f2dfe6d7a9df76d228884fa8d9437262b99b",
+    "source": "matching installed Contra/Merser resource"
+  },
+  {
+    "package": "control-bar",
+    "path": "window/genpowersshortcutbarus.wnd",
+    "sha256": "b3f99fa3d3edcb08c1e62286645a5bd04cc77565ec49ea07ab243e602112a6ef",
+    "source": "matching installed Contra/Merser resource"
+  }
+]
