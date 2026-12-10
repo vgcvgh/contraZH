@@ -600,6 +600,102 @@ static void priorityFunc(Object *obj, void *userData)
 
 
 //-----------------------------------------------------------------------------
+struct NearestAttackMoveTarget
+{
+	Object *object;
+	Real distance;
+
+	NearestAttackMoveTarget() : object(nullptr), distance(0.0f) {}
+	void consider(Object *candidate, Real candidateDistance)
+	{
+		if (!object || candidateDistance < distance ||
+			(candidateDistance == distance && candidate->getID() < object->getID()))
+		{
+			object = candidate;
+			distance = candidateDistance;
+		}
+	}
+};
+
+Object *AI::findAttackMoveTarget( const Object *me, const Coord3D &destination, Real range, Bool targetAtCursor )
+{
+	if (!me->isAbleToAttack() || !me->getControllingPlayer())
+	{
+		return nullptr;
+	}
+
+	PartitionFilterLiveMapEnemies liveEnemies(me);
+	PartitionFilterFreeOfFog visible(me->getControllingPlayer()->getPlayerIndex());
+	PartitionFilterStealthedAndUndetected detected(me, false);
+	PartitionFilterPossibleToAttack attackable(ATTACK_MOVE_CANDIDATE, me, CMD_FROM_AI);
+	PartitionFilterLineOfSight lineOfSight(me);
+	PartitionFilter *filters[6] = { &liveEnemies, &visible, &detected, &attackable, nullptr, nullptr };
+	if (getAiData()->m_attackUsesLineOfSight && me->isKindOf(KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT))
+	{
+		filters[4] = &lineOfSight;
+	}
+
+	NearestAttackMoveTarget cursor[2], nearby[2], inRange[2];
+	const Bool protectTech = me->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN;
+	const Real acquireRadius = min(range, max(0.0f, TheGlobalData->m_attackMoveAcquireRadius));
+	const Real searchRange = max(acquireRadius, me->getLargestWeaponRange());
+	if (targetAtCursor)
+	{
+		const Real cursorRadius = max(0.0f, TheGlobalData->m_smartAttackCursorRadius);
+		SimpleObjectIterator *cursorIter = ThePartitionManager->iterateObjectsInRange(&destination, cursorRadius, FROM_BOUNDINGSPHERE_2D, filters);
+		MemoryPoolObjectHolder cursorHolder(cursorIter);
+		for (Object *enemy = cursorIter->first(); enemy; enemy = cursorIter->next())
+		{
+			if (!me->isMobile() && me->getAbleToAttackSpecificObject(ATTACK_MOVE_CANDIDATE, enemy, CMD_FROM_AI) != ATTACKRESULT_POSSIBLE)
+			{
+				continue;
+			}
+			const Real distance = ThePartitionManager->getDistanceSquared(enemy, &destination, FROM_BOUNDINGSPHERE_2D);
+			cursor[protectTech && enemy->isNeutralTechStructure()].consider(enemy, distance);
+		}
+		if (cursor[0].object)
+		{
+			return cursor[0].object;
+		}
+	}
+	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(me, searchRange, FROM_BOUNDINGSPHERE_2D, filters);
+	MemoryPoolObjectHolder holder(iter);
+	for (Object *enemy = iter->first(); enemy; enemy = iter->next())
+	{
+		const CanAttackResult attackResult = me->getAbleToAttackSpecificObject(ATTACK_MOVE_CANDIDATE, enemy, CMD_FROM_AI);
+		// Long-range weapons may fire in place without enlarging the approach radius.
+		if (attackResult != ATTACKRESULT_POSSIBLE &&
+			ThePartitionManager->getDistanceSquared(me, enemy, FROM_BOUNDINGSPHERE_2D) > sqr(acquireRadius))
+		{
+			continue;
+		}
+		Real distance = ThePartitionManager->getDistanceSquared(enemy, &destination, FROM_BOUNDINGSPHERE_2D);
+		const Int tier = protectTech && enemy->isNeutralTechStructure();
+		nearby[tier].consider(enemy, distance);
+		if (attackResult == ATTACKRESULT_POSSIBLE)
+		{
+			inRange[tier].consider(enemy, distance);
+		}
+	}
+	for (Int tier = 0; tier < 2; ++tier)
+	{
+		if (cursor[tier].object)
+		{
+			return cursor[tier].object;
+		}
+		if (inRange[tier].object)
+		{
+			return inRange[tier].object;
+		}
+		if (nearby[tier].object)
+		{
+			return nearby[tier].object;
+		}
+	}
+	return nullptr;
+}
+
+//-----------------------------------------------------------------------------
 /**
  * Return the closest enemy, according to the qualifiers.
  */

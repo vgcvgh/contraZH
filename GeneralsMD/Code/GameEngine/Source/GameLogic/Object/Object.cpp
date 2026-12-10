@@ -56,6 +56,7 @@
 
 #include "GameClient/Anim2D.h"
 #include "GameClient/ControlBar.h"
+#include "GameLogic/Module/OpenContain.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/Eva.h"
 #include "GameClient/GameClient.h"
@@ -229,6 +230,7 @@ AsciiString DebugDescribeObject(const Object *obj)
 //-------------------------------------------------------------------------------------------------
 Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatusMask, Team *team ) :
 	Thing(tt),
+	m_rallyTargetID(INVALID_ID),
 	m_indicatorColor(0),
 	m_ai(nullptr),
 	m_physics(nullptr),
@@ -298,10 +300,14 @@ Object::Object( const ThingTemplate *tt, const ObjectStatusMaskType &objectStatu
 	for( i = 0; i < DISABLED_COUNT; i++ )
 	{
 		m_disabledTillFrame[ i ] = NEVER;
+		m_disabledDuration[i] = 0;
 	}
 
 	m_weaponBonusCondition = 0;
 	m_weaponBonusConditionAgainst = 0;
+	m_weaponDamageScalar = 1.0f;
+	m_weaponRateOfFireScalar = 1.0f;
+	m_weaponRangeScalar = 1.0f;
 	m_curWeaponSetFlags.clear();
 
 	// sanity
@@ -1746,9 +1752,9 @@ CanAttackResult Object::getAbleToUseWeaponAgainstTarget( AbleToAttackType attack
 
 
 //=============================================================================
-Bool Object::chooseBestWeaponForTarget(const Object* target, WeaponChoiceCriteria criteria, CommandSourceType cmdSource )
+Bool Object::chooseBestWeaponForTarget(const Object* target, WeaponChoiceCriteria criteria, CommandSourceType cmdSource, UnsignedInt readyTurretSlots)
 {
-	return m_weaponSet.chooseBestWeaponForTarget(this, target, criteria, cmdSource );
+	return m_weaponSet.chooseBestWeaponForTarget(this, target, criteria, cmdSource, readyTurretSlots);
 }
 
 //DECLARE_PERF_TIMER(fireCurrentWeapon)
@@ -2330,6 +2336,24 @@ void Object::setEffectivelyDead(Bool dead)
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool Object::isNeutralTechStructure() const
+{
+	if (!isKindOf(KINDOF_STRUCTURE))
+	{
+		return FALSE;
+	}
+	if (isKindOf(KINDOF_TECH_BUILDING))
+	{
+		return TRUE;
+	}
+	if (!isKindOf(KINDOF_CAPTURABLE))
+	{
+		return FALSE;
+	}
+	const AsciiString &side = getTemplate()->getDefaultOwningSide();
+	return side.compareNoCase("Tech") == 0 || side.compareNoCase("Civilian") == 0;
+}
+
 void Object::setCaptured(Bool isCaptured)
 {
 	if (isCaptured)
@@ -2446,6 +2470,7 @@ void Object::setDisabledUntil( DisabledType type, UnsignedInt frame )
 		if ( type != DISABLED_HELD && !isDisabledByType( type ) )
 			pauseAllSpecialPowers( TRUE );
 
+		m_disabledDuration[type] = frame != FOREVER && frame > TheGameLogic->getFrame() ? frame - TheGameLogic->getFrame() : 0;
 		m_disabledTillFrame[ type ] = frame;
 		m_disabledMask.set( type, frame > TheGameLogic->getFrame() );
 
@@ -4429,13 +4454,15 @@ void Object::crc( Xfer *xfer )
 	* 7: save full mtx, not pos+orient.
 	* 8: Kris: Conversion of object status bits from UnsignedInt to BitFlags<>
 	* 9: Extra sighting for reveal to all with different range units
+	* 11: Local rally target
+	* 12: Weapon damage, rate of fire and range scalars
 	*/
 //-------------------------------------------------------------------------------------------------
 void Object::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 9;
+	const XferVersion currentVersion = 12;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -4572,6 +4599,14 @@ void Object::xfer( Xfer *xfer )
 
 	// disabled till frame
 	xfer->xferUser( m_disabledTillFrame, sizeof( UnsignedInt ) * DISABLED_COUNT );
+	if (version >= 10)
+	{
+		xfer->xferUser(m_disabledDuration, sizeof(m_disabledDuration));
+	}
+	else
+	{
+		memset(m_disabledDuration, 0, sizeof(m_disabledDuration));
+	}
 
 	// OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
 	// TheSuperHackers @todo Refactor so that this code can be moved to loadPostProcess.
@@ -4843,6 +4878,17 @@ void Object::xfer( Xfer *xfer )
 
 	m_weaponBonusConditionAgainst.xfer(xfer);
 
+	if (version >= 11)
+	{
+		xfer->xferObjectID(&m_rallyTargetID);
+	}
+	if (version >= 12)
+	{
+		xfer->xferReal(&m_weaponDamageScalar);
+		xfer->xferReal(&m_weaponRateOfFireScalar);
+		xfer->xferReal(&m_weaponRangeScalar);
+	}
+
 }  // end xfer
 
 //-------------------------------------------------------------------------------------------------
@@ -5106,6 +5152,11 @@ void Object::onDie( DamageInfo *damageInfo )
 //-------------------------------------------------------------------------------------------------
 void Object::setWeaponBonusCondition(WeaponBonusConditionType wst)
 {
+	if (m_tempWeaponBonusHelper && m_tempWeaponBonusHelper->getBonus() == wst)
+	{
+		m_tempWeaponBonusHelper->trackUnderlyingBonus(TRUE);
+		return;
+	}
 	WeaponBonusConditionFlags oldCondition = m_weaponBonusCondition;
 	m_weaponBonusCondition.set(wst);
 
@@ -5121,6 +5172,11 @@ void Object::setWeaponBonusCondition(WeaponBonusConditionType wst)
 //-------------------------------------------------------------------------------------------------
 void Object::clearWeaponBonusCondition(WeaponBonusConditionType wst)
 {
+	if (m_tempWeaponBonusHelper && m_tempWeaponBonusHelper->getBonus() == wst)
+	{
+		m_tempWeaponBonusHelper->trackUnderlyingBonus(FALSE);
+		return;
+	}
 	WeaponBonusConditionFlags oldCondition = m_weaponBonusCondition;
 	m_weaponBonusCondition.set(wst, 0);
 
@@ -5134,10 +5190,42 @@ void Object::clearWeaponBonusCondition(WeaponBonusConditionType wst)
 }
 
 //-------------------------------------------------------------------------------------------------
+void Object::setWeaponScalars(Real damage, Real rateOfFire, Real range)
+{
+	Bool rateOfFireChanged = m_weaponRateOfFireScalar != rateOfFire;
+
+	m_weaponDamageScalar = damage;
+	m_weaponRateOfFireScalar = rateOfFire;
+	m_weaponRangeScalar = range;
+
+	if( rateOfFireChanged )
+	{
+		m_weaponSet.weaponSetOnWeaponBonusChange(this);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::copyWeaponScalars(const Object *source)
+{
+	setWeaponScalars(source->m_weaponDamageScalar, source->m_weaponRateOfFireScalar, source->m_weaponRangeScalar);
+}
+
+//-------------------------------------------------------------------------------------------------
+void Object::applyWeaponScalars(WeaponBonus &bonus) const
+{
+	bonus.setField(WeaponBonus::DAMAGE, bonus.getField(WeaponBonus::DAMAGE) * m_weaponDamageScalar);
+	bonus.setField(WeaponBonus::RATE_OF_FIRE, bonus.getField(WeaponBonus::RATE_OF_FIRE) * m_weaponRateOfFireScalar);
+	bonus.setField(WeaponBonus::RANGE, bonus.getField(WeaponBonus::RANGE) * m_weaponRangeScalar);
+}
+
+//-------------------------------------------------------------------------------------------------
 // Apply/Remove multiple flags at once
 //-------------------------------------------------------------------------------------------------
 void Object::applyWeaponBonusConditionFlags(WeaponBonusConditionFlags flags)
 {
+	if (m_tempWeaponBonusHelper && m_tempWeaponBonusHelper->getBonus() != WEAPONBONUSCONDITION_INVALID &&
+		flags.test(m_tempWeaponBonusHelper->getBonus()))
+		m_tempWeaponBonusHelper->trackUnderlyingBonus(TRUE);
 	WeaponBonusConditionFlags oldCondition = m_weaponBonusCondition;
 	m_weaponBonusCondition.set(flags);
 
@@ -5152,7 +5240,12 @@ void Object::applyWeaponBonusConditionFlags(WeaponBonusConditionFlags flags)
 void Object::removeWeaponBonusConditionFlags(WeaponBonusConditionFlags flags)
 	{
 		WeaponBonusConditionFlags oldCondition = m_weaponBonusCondition;
-		//m_weaponBonusCondition &= ~flags;
+		if (m_tempWeaponBonusHelper && m_tempWeaponBonusHelper->getBonus() != WEAPONBONUSCONDITION_INVALID &&
+			flags.test(m_tempWeaponBonusHelper->getBonus()))
+		{
+			m_tempWeaponBonusHelper->trackUnderlyingBonus(FALSE);
+			flags.set(m_tempWeaponBonusHelper->getBonus(), FALSE);
+		}
 		m_weaponBonusCondition.clear(flags);
 
 		if (oldCondition != m_weaponBonusCondition)
@@ -5901,13 +5994,32 @@ SpecialPowerModuleInterface *Object::getSpecialPowerModule( const SpecialPowerTe
 }
 
 //-------------------------------------------------------------------------------------------------
+Bool Object::isDisabledForCommand( UnsignedInt commandOptions ) const
+{
+	const Player *player = getControllingPlayer();
+	if (BitIsSet(commandOptions, REQUIRES_POWER) && (!player || !player->getEnergy()->hasSufficientPower()))
+	{
+		return TRUE;
+	}
+
+	DisabledMaskType disabled = getDisabledFlags();
+	if (BitIsSet(commandOptions, IGNORES_UNDERPOWERED))
+	{
+		disabled.set(DISABLED_UNDERPOWERED, FALSE);
+	}
+	return disabled.any();
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Execute special power */
 //-------------------------------------------------------------------------------------------------
 void Object::doSpecialPower( const SpecialPowerTemplate *specialPowerTemplate, UnsignedInt commandOptions, Bool forced )
 {
 
-	if (isDisabled())
+	if (isDisabledForCommand(commandOptions))
+	{
 		return;
+	}
 
 	// sanity
 	if( !forced && TheSpecialPowerStore->canUseSpecialPower( this, specialPowerTemplate ) == FALSE )
@@ -5926,8 +6038,10 @@ void Object::doSpecialPower( const SpecialPowerTemplate *specialPowerTemplate, U
 void Object::doSpecialPowerAtObject( const SpecialPowerTemplate *specialPowerTemplate, Object *obj, UnsignedInt commandOptions, Bool forced )
 {
 
-	if (isDisabled())
+	if (isDisabledForCommand(commandOptions))
+	{
 		return;
+	}
 
 	// sanity
 	if( !forced && TheSpecialPowerStore->canUseSpecialPower( this, specialPowerTemplate ) == FALSE )
@@ -5946,8 +6060,10 @@ void Object::doSpecialPowerAtLocation( const SpecialPowerTemplate *specialPowerT
 																			 const Coord3D *loc, Real angle, UnsignedInt commandOptions, Bool forced )
 {
 
-	if (isDisabled())
+	if (isDisabledForCommand(commandOptions))
+	{
 		return;
+	}
 
 	// sanity
 	if( !forced && TheSpecialPowerStore->canUseSpecialPower( this, specialPowerTemplate ) == FALSE )
@@ -5969,8 +6085,10 @@ void Object::doSpecialPowerAtMultipleLocations( const SpecialPowerTemplate *spec
 																								const std::vector<Coord3D>& locs, UnsignedInt commandOptions, Bool forced )
 {
 
-	if (isDisabled())
+	if (isDisabledForCommand(commandOptions))
+	{
 		return;
+	}
 
 	if( locs.empty() )
 		return;
@@ -5999,8 +6117,10 @@ void Object::doSpecialPowerAtMultipleLocations( const SpecialPowerTemplate *spec
 void Object::doSpecialPowerUsingWaypoints( const SpecialPowerTemplate *specialPowerTemplate, const Waypoint *way, UnsignedInt commandOptions, Bool forced )
 {
 
-	if (isDisabled())
+	if (isDisabledForCommand(commandOptions))
+	{
 		return;
+	}
 
 	// sanity
 	if( !forced && TheSpecialPowerStore->canUseSpecialPower( this, specialPowerTemplate ) == FALSE )
@@ -6018,8 +6138,10 @@ void Object::doSpecialPowerUsingWaypoints( const SpecialPowerTemplate *specialPo
 //-------------------------------------------------------------------------------------------------
 void Object::doCommandButton( const CommandButton *commandButton, CommandSourceType cmdSource )
 {
-	if (isDisabled())
+	if (isDisabledForCommand(commandButton ? commandButton->getOptions() : 0))
+	{
 		return;
+	}
 
 	AIUpdateInterface *ai = getAIUpdateInterface();
 	if( ai && cmdSource == CMD_FROM_SCRIPT )
@@ -6192,8 +6314,10 @@ void Object::doCommandButton( const CommandButton *commandButton, CommandSourceT
 //-------------------------------------------------------------------------------------------------
 void Object::doCommandButtonAtObject( const CommandButton *commandButton, Object *obj, CommandSourceType cmdSource )
 {
-	if (isDisabled())
+	if (isDisabledForCommand(commandButton ? commandButton->getOptions() : 0))
+	{
 		return;
+	}
 
 	AIUpdateInterface *ai = getAIUpdateInterface();
 	if( ai && cmdSource == CMD_FROM_SCRIPT )
@@ -6334,8 +6458,10 @@ void Object::doCommandButtonAtObject( const CommandButton *commandButton, Object
 //-------------------------------------------------------------------------------------------------
 void Object::doCommandButtonAtPosition( const CommandButton *commandButton, const Coord3D *pos, CommandSourceType cmdSource )
 {
-	if (isDisabled())
+	if (isDisabledForCommand(commandButton ? commandButton->getOptions() : 0))
+	{
 		return;
+	}
 
 	AIUpdateInterface *ai = getAIUpdateInterface();
 	if( ai && cmdSource == CMD_FROM_SCRIPT && pos )
@@ -6453,8 +6579,10 @@ void Object::doCommandButtonAtPosition( const CommandButton *commandButton, cons
 //-------------------------------------------------------------------------------------------------
 void Object::doCommandButtonUsingWaypoints( const CommandButton *commandButton, const Waypoint *way, CommandSourceType cmdSource )
 {
-	if (isDisabled())
+	if (isDisabledForCommand(commandButton ? commandButton->getOptions() : 0))
+	{
 		return;
+	}
 
 	if( commandButton )
 	{

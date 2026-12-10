@@ -99,6 +99,7 @@ class UpgradeModule;
 class UpgradeModuleInterface;
 class UpgradeTemplate;
 class BuffTemplate;
+class WeaponBonus;
 
 class ObjectHeldHelper;
 class ObjectDisabledHelper;
@@ -287,6 +288,7 @@ public:
 
 	inline Bool isCaptured() const { return BitIsSet(m_privateStatus, CAPTURED); }
 	void setCaptured(Bool isCaptured);
+	Bool isNeutralTechStructure() const;
 
 	inline const GeometryInfo& getGeometryInfo() const { return m_geometryInfo; }
 	void setGeometryInfo(const GeometryInfo& geom);
@@ -414,6 +416,12 @@ public:
 	void reportMissileForCountermeasures( Object *missile );
 	ObjectID calculateCountermeasureToDivertTo( const Object& victim );
 
+	ObjectID getRallyTargetID() const { return m_rallyTargetID; }
+	void setRallyTargetID(ObjectID id) { m_rallyTargetID = id; }
+	static Bool isRallyDestination(const Object *source, const Object *target);
+	static Bool isScrapRallyDestination(const Object *target);
+	void clearRallyRoute();
+	Bool canGuardAir() const;
 	void calcNaturalRallyPoint(Coord2D *pt); ///< calc the "natural" starting rally point
   void setConstructionPercent( Real percent ) { m_constructionPercent = percent; }
 	Real getConstructionPercent() const { return m_constructionPercent; }
@@ -560,7 +568,7 @@ public:
 		If there is no weapon that can damage the target, false is returned (and the current-weapon is unchanged).
 		Note that this DOES take weapon attack range into account.
 	*/
-	Bool chooseBestWeaponForTarget(const Object* target, WeaponChoiceCriteria criteria, CommandSourceType cmdSource);
+	Bool chooseBestWeaponForTarget(const Object* target, WeaponChoiceCriteria criteria, CommandSourceType cmdSource, UnsignedInt readyTurretSlots = 0);
 
 	// set and/or clear a single modelcondition flag
 	void setModelConditionState( ModelConditionFlagType a );
@@ -609,6 +617,11 @@ public:
 	void applyWeaponBonusConditionFlags(WeaponBonusConditionFlags flags);
 	void removeWeaponBonusConditionFlags(WeaponBonusConditionFlags flags);
 
+	// These multiply the weapon bonus result, unlike conditions, which add to it.
+	void setWeaponScalars(Real damage, Real rateOfFire, Real range);
+	void copyWeaponScalars(const Object *source);
+	void applyWeaponScalars(WeaponBonus &bonus) const;
+
 	// Weapon Bonus Against,  i.e. like Target Designator logic
 	inline void setWeaponBonusConditionAgainst(WeaponBonusConditionType wst) { m_weaponBonusConditionAgainst.set(wst); }
 	inline void clearWeaponBonusConditionAgainst(WeaponBonusConditionType wst) { m_weaponBonusConditionAgainst.set(wst, 0); }
@@ -634,6 +647,7 @@ public:
 
 	DisabledMaskType getDisabledFlags() const { return m_disabledMask; }
 	Bool isDisabled() const { return m_disabledMask.any(); }
+	Bool isDisabledForCommand( UnsignedInt commandOptions ) const;
 	Bool clearDisabled( DisabledType type );
 
 	void setDisabled( DisabledType type );
@@ -644,6 +658,10 @@ public:
 	Bool isTeleporting() const { return isDisabledByType( DISABLED_TELEPORT ) || isDisabledByType( DISABLED_TELEPORT_RECOVER ); }
 
 	UnsignedInt getDisabledUntil( DisabledType type = DISABLED_ANY ) const;
+	UnsignedInt getDisabledDuration(DisabledType type) const { return type < DISABLED_COUNT ? m_disabledDuration[type] : 0; }
+	const BuffEffectHelper *getBuffEffectHelper() const { return m_buffEffectHelper; }
+	const TempWeaponBonusHelper *getTempWeaponBonusHelper() const { return m_tempWeaponBonusHelper; }
+	const StatusDamageHelper *getStatusDamageHelper() const { return m_statusDamageHelper; }
 
 	void pauseAllSpecialPowers( const Bool disabling ) const;
 
@@ -746,6 +764,7 @@ protected:
 #endif
 
 private:
+	ObjectID m_rallyTargetID;
 
 	// yes, private. No, really. Private. Don't expose.
 	enum ObjectPrivateStatusBits
@@ -791,6 +810,7 @@ private:
 
 	DisabledMaskType	m_disabledMask;
 	UnsignedInt				m_disabledTillFrame[ DISABLED_COUNT ];
+	UnsignedInt m_disabledDuration[DISABLED_COUNT];
 
 	UnsignedInt		m_smcUntil;
 
@@ -847,6 +867,9 @@ private:
 	Byte													m_lastWeaponCondition[WEAPONSLOT_COUNT];
 
 	WeaponBonusConditionFlags			m_weaponBonusConditionAgainst;  ///< Weapon bonus granted when attacking this target;
+	Real													m_weaponDamageScalar;
+	Real													m_weaponRateOfFireScalar;
+	Real													m_weaponRangeScalar;
 
 	SpecialPowerMaskType					m_specialPowerBits; ///< bits determining what kind of special abilities this object has access to.
 
