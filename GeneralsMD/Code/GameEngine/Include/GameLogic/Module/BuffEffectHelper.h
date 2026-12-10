@@ -108,6 +108,7 @@ public:
 	//void doTempWeaponBonus(WeaponBonusConditionType status, UnsignedInt duration, TintStatus tintStatus = TINT_STATUS_INVALID);
 
 	void applyBuff(const BuffTemplate* buffTemplate, Object* sourceObj, UnsignedInt duration);
+	const std::vector<BuffEffectTracker> &getActiveEffects() const { return m_buffEffects; }
 
 protected:
 	//WeaponBonusConditionType m_currentBonus;

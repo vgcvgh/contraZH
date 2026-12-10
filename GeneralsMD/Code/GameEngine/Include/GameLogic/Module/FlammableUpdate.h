@@ -82,6 +82,8 @@ public:
 	static Int getInterfaceMask() { return UpdateModule::getInterfaceMask() | (MODULEINTERFACE_DAMAGE); }
 	virtual DamageModuleInterface* getDamage() override { return this; }
 
+	UnsignedInt getFlameExpiryFrame() const { return m_status == FS_AFLAME ? m_aflameEndFrame : 0; }
+	UnsignedInt getFlameDuration() const { return getFlammableUpdateModuleData()->m_aflameDuration; }
 	void tryToIgnite(); ///< FlammabeDamage uses this.  It is up to me to decide if I am burnable
 	Bool wouldIgnite(); ///< Since we need to cheat sometimes and light something directly, ask if this would light
 

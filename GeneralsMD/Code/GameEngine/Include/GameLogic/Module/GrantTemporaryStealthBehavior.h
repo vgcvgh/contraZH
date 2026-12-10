@@ -40,6 +40,7 @@ public:
 	Real m_radius;																	///< 0 grants to the center object alone
 	KindOfMaskType m_kindOf;												///< receiver needs any of these
 	KindOfMaskType m_forbiddenKindOf;								///< receiver may have none of these
+	Bool m_isAura;
 	Bool m_activateOnCreate;												///< grant around ourselves once we exist
 
 	GrantTemporaryStealthBehaviorModuleData()
@@ -49,6 +50,7 @@ public:
 		m_radius = 0.0f;
 		SET_ALL_KINDOFMASK_BITS( m_kindOf );
 		m_activateOnCreate = FALSE;
+		m_isAura = FALSE;
 	}
 
 	static void buildFieldParse(MultiIniFieldParse& p)
@@ -63,6 +65,7 @@ public:
 			{ "KindOf",								KindOfMaskType::parseFromINI,		nullptr,	offsetof( GrantTemporaryStealthBehaviorModuleData, m_kindOf ) },
 			{ "ForbiddenKindOf",			KindOfMaskType::parseFromINI,		nullptr,	offsetof( GrantTemporaryStealthBehaviorModuleData, m_forbiddenKindOf ) },
 			{ "ActivateOnCreate",			INI::parseBool,									nullptr,	offsetof( GrantTemporaryStealthBehaviorModuleData, m_activateOnCreate ) },
+			{ "IsAura", INI::parseBool, nullptr, offsetof(GrantTemporaryStealthBehaviorModuleData, m_isAura) },
 			{ nullptr, nullptr, nullptr, 0 }
 		};
 		p.add(dataFieldParse);

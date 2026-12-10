@@ -42,6 +42,7 @@ StatusDamageHelper::StatusDamageHelper( Thing *thing, const ModuleData *modData 
 {
 	m_statusToHeal = OBJECT_STATUS_NONE;
 	m_frameToHeal = 0;
+	m_durationFrames = 0;
 
 	setWakeFrame(getObject(), UPDATE_SLEEP_FOREVER);
 }
@@ -88,6 +89,7 @@ void StatusDamageHelper::doStatusDamage( ObjectStatusTypes status, Real duration
 	getObject()->setStatus( MAKE_OBJECT_STATUS_MASK(status) );
 	m_statusToHeal = status;
 	m_frameToHeal = TheGameLogic->getFrame() + durationAsInt;
+	m_durationFrames = (UnsignedInt)__max(0, durationAsInt);
 
 	setWakeFrame( getObject(), UPDATE_SLEEP(durationAsInt) );
 }
@@ -112,7 +114,7 @@ void StatusDamageHelper::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -121,6 +123,14 @@ void StatusDamageHelper::xfer( Xfer *xfer )
 
 	xfer->xferUser( &m_statusToHeal, sizeof(ObjectStatusTypes) );// an enum
 	xfer->xferUnsignedInt( &m_frameToHeal );
+	if (version >= 2)
+	{
+		xfer->xferUnsignedInt(&m_durationFrames);
+	}
+	else
+	{
+		m_durationFrames = 0;
+	}
 
 }
 

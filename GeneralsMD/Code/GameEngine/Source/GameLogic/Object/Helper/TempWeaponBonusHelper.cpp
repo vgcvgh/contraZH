@@ -45,6 +45,8 @@ TempWeaponBonusHelper::TempWeaponBonusHelper( Thing *thing, const ModuleData *mo
 	m_currentBonus = WEAPONBONUSCONDITION_INVALID;
 	m_currentTint = TINT_STATUS_INVALID;
 	m_frameToRemove = 0;
+	m_durationFrames = 0;
+	m_underlyingBonus = FALSE;
 
 	setWakeFrame(getObject(), UPDATE_SLEEP_FOREVER);
 }
@@ -72,8 +74,11 @@ void TempWeaponBonusHelper::clearTempWeaponBonus()
 {
 	if( m_currentBonus != WEAPONBONUSCONDITION_INVALID )
 	{
-		getObject()->clearWeaponBonusCondition(m_currentBonus);
+		const WeaponBonusConditionType expired = m_currentBonus;
 		m_currentBonus = WEAPONBONUSCONDITION_INVALID;
+		if (!m_underlyingBonus)
+			getObject()->clearWeaponBonusCondition(expired);
+		m_underlyingBonus = FALSE;
 		m_frameToRemove = 0;
 
 		if (getObject()->getDrawable())
@@ -95,12 +100,15 @@ void TempWeaponBonusHelper::clearTempWeaponBonus()
 void TempWeaponBonusHelper::doTempWeaponBonus( WeaponBonusConditionType status, UnsignedInt duration, TintStatus tintStatus)
 {
 	// Clear any different status we may have.  Re-getting the same status will just reset the timer
-	if( m_currentBonus != status )
+	if (m_currentBonus != status)
+	{
 		clearTempWeaponBonus();
-
-	getObject()->setWeaponBonusCondition(status);
-	m_currentBonus = status;
+		m_underlyingBonus = getObject()->testWeaponBonusCondition(status);
+		getObject()->setWeaponBonusCondition(status);
+		m_currentBonus = status;
+	}
 	m_frameToRemove = TheGameLogic->getFrame() + duration;
+	m_durationFrames = duration;
 
 	if (getObject()->getDrawable())
 	{
@@ -138,7 +146,7 @@ void TempWeaponBonusHelper::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 3;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -148,7 +156,18 @@ void TempWeaponBonusHelper::xfer( Xfer *xfer )
 	xfer->xferUser( &m_currentBonus, sizeof(WeaponBonusConditionType) );// an enum
 	xfer->xferUser( &m_currentTint, sizeof(TintStatus) );// an enum
 	xfer->xferUnsignedInt( &m_frameToRemove );
-
+	if (version >= 2)
+	{
+		xfer->xferUnsignedInt(&m_durationFrames);
+	}
+	else
+	{
+		m_durationFrames = 0;
+	}
+	if (version >= 3)
+		xfer->xferBool(&m_underlyingBonus);
+	else
+		m_underlyingBonus = FALSE;
 }
 
 // ------------------------------------------------------------------------------------------------

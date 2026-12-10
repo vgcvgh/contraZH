@@ -132,6 +132,8 @@ StealthUpdate::StealthUpdate( Thing *thing, const ModuleData* moduleData ) : Upd
 	m_enabled = !data->m_teamDisguised;
 
 	m_detectionExpiresFrame = 0;
+	m_auraPresentationEndFrame = 0;
+	m_grantDuration = m_temporaryDuration = m_detectionDuration = 0;
 	m_pulsePhaseRate		= 0.2f;
 	m_pulsePhase				= GameClientRandomValueReal(0, PI);
 
@@ -219,6 +221,7 @@ void StealthUpdate::receiveGrant( Bool active, UnsignedInt frames )
 		m_stealthAllowedFrame = TheGameLogic->getFrame();
 	  setWakeFrame( obj, UPDATE_SLEEP_NONE );
 		m_framesGranted = frames;
+		m_grantDuration = frames;
 		m_temporaryStealthWoke = FALSE;
 	}
 	else
@@ -263,7 +266,24 @@ Bool StealthUpdate::hasTemporaryStealth() const
 }
 
 //-------------------------------------------------------------------------------------------------
-void StealthUpdate::receiveTemporaryGrant( UnsignedInt frames )
+void StealthUpdate::getTemporaryPresentation(UnsignedInt &remaining, UnsignedInt &duration) const
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (m_auraPresentationEndFrame > now)
+	{
+		remaining = duration = 0;
+		return;
+	}
+	remaining = m_temporaryStealthEndFrame > now ? m_temporaryStealthEndFrame - now : 0;
+	duration = remaining ? m_temporaryDuration : 0;
+	if (m_framesGranted > remaining)
+	{
+		remaining = m_framesGranted;
+		duration = m_grantDuration;
+	}
+}
+
+void StealthUpdate::receiveTemporaryGrant(UnsignedInt frames, Bool isAura)
 {
 	Object *obj = getObject();
 
@@ -274,6 +294,10 @@ void StealthUpdate::receiveTemporaryGrant( UnsignedInt frames )
 
 	UnsignedInt now = TheGameLogic->getFrame();
 
+	if (isAura)
+	{
+		m_auraPresentationEndFrame = __max(m_auraPresentationEndFrame, now + frames);
+	}
 	if( m_temporaryStealthEndFrame == 0 )
 	{
 		m_temporaryStealthWoke = getWakeFrame() > UPDATE_SLEEP_NONE;
@@ -289,6 +313,7 @@ void StealthUpdate::receiveTemporaryGrant( UnsignedInt frames )
 	if( m_temporaryStealthEndFrame < now + frames )
 	{
 		m_temporaryStealthEndFrame = now + frames;
+		m_temporaryDuration = frames;
 	}
 
 	setWakeFrame( obj, UPDATE_SLEEP_NONE );
@@ -302,7 +327,7 @@ void StealthUpdate::receiveTemporaryGrant( UnsignedInt frames )
 			StealthUpdate *riderStealth = rider->getStealth();
 			if( riderStealth )
 			{
-				riderStealth->receiveTemporaryGrant( frames );
+				riderStealth->receiveTemporaryGrant(frames, isAura);
 			}
 		}
 	}
@@ -1078,10 +1103,12 @@ void StealthUpdate::markAsDetected(UnsignedInt numFrames)
 		//Kris:
 		//If numFrames is zero (the default value), use the stealth delay specified in the ini file.
 		m_detectionExpiresFrame = now + stealthDelay;
+		m_detectionDuration = stealthDelay;
 	}
 	else if ( m_detectionExpiresFrame < now + numFrames )
 	{
 		m_detectionExpiresFrame = now + numFrames;
+		m_detectionDuration = numFrames;
 	}
 
 	if( orderIdlesToAttack )
@@ -1316,7 +1343,7 @@ void StealthUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 4;
+	XferVersion currentVersion = 6;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1394,6 +1421,24 @@ void StealthUpdate::xfer( Xfer *xfer )
 		xfer->xferBool( &m_temporaryStealthWoke );
 	}
 
+	if (version >= 5)
+	{
+		xfer->xferUnsignedInt(&m_grantDuration);
+		xfer->xferUnsignedInt(&m_temporaryDuration);
+		xfer->xferUnsignedInt(&m_detectionDuration);
+	}
+	else
+	{
+		m_grantDuration = m_temporaryDuration = m_detectionDuration = 0;
+	}
+	if (version >= 6)
+	{
+		xfer->xferUnsignedInt(&m_auraPresentationEndFrame);
+	}
+	else
+	{
+		m_auraPresentationEndFrame = 0;
+	}
 }  // end xfer
 
 // ------------------------------------------------------------------------------------------------

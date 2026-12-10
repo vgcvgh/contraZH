@@ -59,7 +59,7 @@
 
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Object.h"
-#include "GameLogic/PartitionManager.h"
+#include "GameLogic/AreaBonus.h"
 #include "GameLogic/Weapon.h"
 #include "GameClient/TintStatus.h"
 
@@ -113,28 +113,6 @@ WeaponBonusUpdate::~WeaponBonusUpdate()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
-struct tempWeaponBonusData // Hey Steven, bite me!  hahahaha  _Lowercase_ since Local to the file.
-{
-	WeaponBonusConditionType m_type;
-	UnsignedInt m_duration;
-	KindOfMaskType m_requiredMask;
-	KindOfMaskType m_forbiddenMask;
-	TintStatus m_tintStatus;
-	Bool m_isAffectAirborne;
-};
-void containIteratingDoTempWeaponBonus( Object *passenger, void *voidData)
-{
-	tempWeaponBonusData *data = (tempWeaponBonusData *)voidData;
-
-	if (passenger->isKindOfMulti(data->m_requiredMask, data->m_forbiddenMask)) {
-		if (data->m_isAffectAirborne || !passenger->isAirborneTarget()) {
-			passenger->doTempWeaponBonus(data->m_type, data->m_duration, data->m_tintStatus);
-		}
-	}
-}
-
-//-------------------------------------------------------------------------------------------------
-//-------------------------------------------------------------------------------------------------
 UpdateSleepTime WeaponBonusUpdate::update()
 {
 	const WeaponBonusUpdateModuleData * data = getWeaponBonusUpdateModuleData();
@@ -149,39 +127,15 @@ UpdateSleepTime WeaponBonusUpdate::update()
 	PartitionFilterSameMapStatus filterMapStatus(me);
 	PartitionFilterAlive filterAlive;
 
-	// Leaving this here commented out to show that I need to reach valid contents of invalid transports.
-	// So these checks are on an individual basis, not in the Partition query
-//	PartitionFilterAcceptByKindOf filterKindof(data->m_requiredAffectKindOf,data->m_forbiddenAffectKindOf);
-	PartitionFilter *filters[] = { &relationship, &filterAlive, &filterMapStatus, nullptr };
-
-	// scan objects in our region
-	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( me->getPosition(),
-																																			data->m_bonusRange,
-																																			FROM_CENTER_2D,
-																																			filters );
-	MemoryPoolObjectHolder hold( iter );
-	tempWeaponBonusData weaponBonusData;
-	weaponBonusData.m_type = data->m_bonusConditionType;
-	weaponBonusData.m_duration = data->m_bonusDuration;
-	weaponBonusData.m_requiredMask = data->m_requiredAffectKindOf;
-	weaponBonusData.m_forbiddenMask = data->m_forbiddenAffectKindOf;
-	weaponBonusData.m_tintStatus = data->m_tintStatus;
-	weaponBonusData.m_isAffectAirborne = data->m_isAffectAirborne;
-
-	for( Object *currentObj = iter->first(); currentObj != nullptr; currentObj = iter->next() )
+	AreaBonus::forEachInRange(me, data->m_bonusRange, FROM_CENTER_2D, [&](Object *currentObj)
 	{
-		if( currentObj->isKindOfMulti(data->m_requiredAffectKindOf, data->m_forbiddenAffectKindOf) )
-		{
-			if (data->m_isAffectAirborne || !currentObj->isAirborneTarget()) {
-				currentObj->doTempWeaponBonus(data->m_bonusConditionType, data->m_bonusDuration, data->m_tintStatus);
-			}
-		}
-
-		if( currentObj->getContain() )
-		{
-			currentObj->getContain()->iterateContained(containIteratingDoTempWeaponBonus, &weaponBonusData, FALSE);
-		}
-	}
+		if (!relationship.allow(currentObj) || !static_cast<PartitionFilter &>(filterMapStatus).allow(currentObj) ||
+			!static_cast<PartitionFilter &>(filterAlive).allow(currentObj))
+			return;
+		const Bool match = currentObj->isKindOfMulti(data->m_requiredAffectKindOf, data->m_forbiddenAffectKindOf);
+		if (match && (data->m_isAffectAirborne || !AreaBonus::location(currentObj)->isAirborneTarget()))
+			currentObj->doTempWeaponBonus(data->m_bonusConditionType, data->m_bonusDuration, data->m_tintStatus);
+	});
 
 	return UPDATE_SLEEP(data->m_bonusDelay); // Only need an internal timer if there are external hooks for wakning us up, or a second thing we can do
 }

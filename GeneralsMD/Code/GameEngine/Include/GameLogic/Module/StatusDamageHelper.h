@@ -56,9 +56,13 @@ public:
 	virtual UpdateSleepTime update() override;
 
 	void doStatusDamage( ObjectStatusTypes status, Real duration );
+	ObjectStatusTypes getStatus() const { return m_statusToHeal; }
+	UnsignedInt getExpiryFrame() const { return m_frameToHeal; }
+	UnsignedInt getDurationFrames() const { return m_durationFrames; }
 
 protected:
 	ObjectStatusTypes m_statusToHeal;
 	UnsignedInt m_frameToHeal;
+	UnsignedInt m_durationFrames;
 	void clearStatusCondition();
 };

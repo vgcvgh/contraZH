@@ -96,6 +96,7 @@ public:
 	WeaponBonusUpdate( Thing *thing, const ModuleData* moduleData );
 	// virtual destructor prototype provided by memory pool declaration
 
+	virtual DisabledMaskType getDisabledTypesToProcess() const override { return MAKE_DISABLED_MASK(DISABLED_HELD); }
 	virtual UpdateSleepTime update( void );
 
 protected:

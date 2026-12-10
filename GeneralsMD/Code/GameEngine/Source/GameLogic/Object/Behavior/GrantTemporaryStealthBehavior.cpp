@@ -136,7 +136,7 @@ void GrantTemporaryStealthBehavior::grantStealthToObject( const Object *obj )
 	StealthUpdate *stealth = obj->getStealth();
 	if( stealth )
 	{
-		stealth->receiveTemporaryGrant( d->m_durationFrames );
+		stealth->receiveTemporaryGrant(d->m_durationFrames, d->m_isAura);
 	}
 }
 
