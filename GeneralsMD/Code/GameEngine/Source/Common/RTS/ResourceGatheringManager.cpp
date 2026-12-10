@@ -32,11 +32,13 @@
 #include "Common/ResourceGatheringManager.h"
 
 #include "Common/ActionManager.h"
+#include "Common/Player.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
+#include "GameLogic/Module/WorkerAIUpdate.h"
 #include "GameLogic/Module/SupplyCenterDockUpdate.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/Module/UpdateModule.h"
@@ -167,6 +169,15 @@ Object *ResourceGatheringManager::findBestSupplyWarehouse( Object *queryObject )
 		maxDistanceSquared = supplyTruckAI->getWarehouseScanDistance() * supplyTruckAI->getWarehouseScanDistance();
 	}
 
+	WorkerAIInterface *worker = queryObject->getAI()->getWorkerAIInterface();
+	Object *home = worker ? worker->getSupplyHome() : nullptr;
+
+	Object *worksite = worker ? worker->getSupplyWorksite() : nullptr;
+	if (worksite)
+	{
+		return computeRelativeCost(queryObject, worksite, nullptr) != FLT_MAX ? worksite : nullptr;
+	}
+
 	//Otherwise, search for a good one.
 	Real bestCost = FLT_MAX;
 
@@ -184,6 +195,11 @@ Object *ResourceGatheringManager::findBestSupplyWarehouse( Object *queryObject )
 		{
 			Real distanceSquared;
 			Real currentCost = computeRelativeCost( queryObject, currentWarehouse, &distanceSquared );
+			if (home && currentCost != FLT_MAX)
+			{
+				distanceSquared = ThePartitionManager->getDistanceSquared(home, currentWarehouse, FROM_CENTER_3D);
+				currentCost += distanceSquared;
+			}
 			if( (currentCost < bestCost) && (distanceSquared < maxDistanceSquared) )
 			{
 				bestWarehouse = currentWarehouse;
@@ -197,12 +213,37 @@ Object *ResourceGatheringManager::findBestSupplyWarehouse( Object *queryObject )
 	return bestWarehouse;
 }
 
-Object *ResourceGatheringManager::findBestSupplyCenter( Object *queryObject )
+static Real displaySupplyCenterCost(Object *worker, Object *center)
+{
+	if (!center || center->isEffectivelyDead() || center->isContained() ||
+		center->isDisabledByType(DISABLED_CHRONO) || center->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) ||
+		center->testStatus(OBJECT_STATUS_SOLD) || center->getControllingPlayer() != worker->getControllingPlayer() ||
+		!center->findUpdateModule(NAMEKEY("SupplyCenterDockUpdate")) ||
+		center->getShroudedStatus(worker->getControllingPlayer()->getPlayerIndex()) == OBJECTSHROUD_SHROUDED)
+	{
+		return FLT_MAX;
+	}
+	// Empty-handed workers are still in the gathering cycle; the HUD must not drop them.
+	return ThePartitionManager->getDistanceSquared(worker, center, FROM_CENTER_3D);
+}
+
+Object *ResourceGatheringManager::findBestSupplyCenter( Object *queryObject, Bool readOnly )
 {
 	Object *bestCenter = nullptr;
 
 	if( ( queryObject == nullptr ) || ( queryObject->getAI() == nullptr ) )
 		return nullptr;
+
+	WorkerAIInterface *worker = queryObject->getAI()->getWorkerAIInterface();
+	Object *home = worker ? worker->getSupplyHome() : nullptr;
+	if (home && worker->canDeliverFromWorksite(home))
+	{
+		if (readOnly)
+		{
+			return displaySupplyCenterCost(queryObject, home) != FLT_MAX ? home : nullptr;
+		}
+		return !home->isContained() && TheActionManager->canTransferSuppliesAt(queryObject, home) ? home : nullptr;
+	}
 
 	SupplyTruckAIInterface *supplyTruckAI = queryObject->getAI()->getSupplyTruckAIInterface();
 	if( supplyTruckAI )
@@ -215,7 +256,8 @@ Object *ResourceGatheringManager::findBestSupplyCenter( Object *queryObject )
 			static const NameKeyType key_centerUpdate = NAMEKEY("SupplyCenterDockUpdate");
 			SupplyCenterDockUpdate *centerModule = (SupplyCenterDockUpdate*)dock->findUpdateModule( key_centerUpdate );
 			//If remotely okay, let User win.
-			if( centerModule && computeRelativeCost( queryObject, dock, nullptr ) != FLT_MAX )
+			if( centerModule && (!worker || worker->canDeliverFromWorksite(dock)) && (readOnly ? displaySupplyCenterCost(queryObject, dock) :
+				computeRelativeCost(queryObject, dock, nullptr)) != FLT_MAX )
 				return dock;
 		}
 		// Please note, there is not a separate Warehouse and Center memory by Design.  Because
@@ -234,11 +276,24 @@ Object *ResourceGatheringManager::findBestSupplyCenter( Object *queryObject )
 
 		if( currentCenter == nullptr )
 		{
-			iterator = m_supplyCenters.erase( iterator );
+			if (readOnly)
+			{
+				++iterator;
+			}
+			else
+			{
+				iterator = m_supplyCenters.erase( iterator );
+			}
 		}
 		else
 		{
-			Real currentCost = computeRelativeCost( queryObject, currentCenter, nullptr );
+			if (worker && !worker->canDeliverFromWorksite(currentCenter))
+			{
+				++iterator;
+				continue;
+			}
+			Real currentCost = readOnly ? displaySupplyCenterCost(queryObject, currentCenter) :
+				computeRelativeCost(queryObject, currentCenter, nullptr);
 			if( currentCost < bestCost )
 			{
 				bestCenter = currentCenter;

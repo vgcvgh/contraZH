@@ -105,6 +105,12 @@ WorkerAIUpdate::WorkerAIUpdate( Thing *thing, const ModuleData* moduleData ) :
 
 	m_supplyTruckStateMachine = nullptr;
 	m_numberBoxes = 0;
+	m_preferredDock = INVALID_ID;
+	m_supplyHome = INVALID_ID;
+	m_supplyWorksite = INVALID_ID;
+	m_supplyHomeActive = FALSE;
+	m_followingSupplyHome = FALSE;
+	m_supplyHomeInitialized = FALSE;
 	m_forcePending = FALSE;
 	m_forcedBusyPending = FALSE;
 
@@ -148,6 +154,182 @@ Bool WorkerAIUpdate::isCurrentlyFerryingSupplies() const
 }
 
 //-------------------------------------------------------------------------------------------------
+Object *WorkerAIUpdate::getSupplyHome() const
+{
+	Object *home = TheGameLogic->findObjectByID(m_supplyHome);
+	if (!home || home->isEffectivelyDead() || home->testStatus(OBJECT_STATUS_SOLD) ||
+		home->getControllingPlayer() != getObject()->getControllingPlayer() ||
+		!home->isKindOf(KINDOF_VEHICLE) || !home->findUpdateModule(NAMEKEY("SupplyCenterDockUpdate")))
+	{
+		return nullptr;
+	}
+	return home;
+}
+
+Object *WorkerAIUpdate::getSupplyWorksite() const
+{
+	Object *site = TheGameLogic->findObjectByID(m_supplyWorksite);
+	if (!site || site->isEffectivelyDead())
+	{
+		return nullptr;
+	}
+	const SupplyWarehouseDockUpdate *warehouse = static_cast<const SupplyWarehouseDockUpdate *>(
+		site->findUpdateModule(NAMEKEY("SupplyWarehouseDockUpdate")));
+	return warehouse && (warehouse->getBoxesStored() > 0 || m_numberBoxes > 0) ? site : nullptr;
+}
+
+Bool WorkerAIUpdate::canDeliverFromWorksite(const Object *center) const
+{
+	if (!center || !center->isKindOf(KINDOF_VEHICLE))
+	{
+		return TRUE;
+	}
+	const Object *site = getSupplyWorksite();
+	if (!site && m_numberBoxes > 0 && (m_supplyWorksite != INVALID_ID ||
+		(m_supplyHomeActive && !m_followingSupplyHome && m_preferredDock != center->getID())))
+	{
+		site = getObject();
+	}
+	if (!site)
+	{
+		return TRUE;
+	}
+	const Real range = getWarehouseScanDistance();
+	return !center->isContained() && !(center->getAI() && center->getAI()->isMoving()) &&
+		ThePartitionManager->getDistanceSquared(site, center, FROM_BOUNDINGSPHERE_2D) <= range * range;
+}
+
+Object *WorkerAIUpdate::getGatheringCenterForDisplay() const
+{
+	Object *worker = TheGameLogic->findObjectByID(getObject()->getID());
+	const PlayerOrder *order = getActivePlayerOrder();
+	if (order && order->isConstruction())
+	{
+		return nullptr;
+	}
+	if (!worker || worker->isEffectivelyDead() || worker->isContained() || worker->isDisabled() ||
+		m_followingSupplyHome || m_forcedBusyPending || getProductionFollowID() != INVALID_ID)
+	{
+		return nullptr;
+	}
+	const Bool docking = getAIStateType() == AI_DOCK;
+	if (!docking && (!m_workerMachine || m_workerMachine->getCurrentStateID() != AS_SUPPLY_TRUCK ||
+		!isCurrentlyFerryingSupplies()))
+	{
+		return nullptr;
+	}
+	const Object *goal = docking ? getStateMachine()->getGoalObject() : nullptr;
+	if (goal && !goal->isEffectivelyDead() && !goal->isContained() &&
+		goal->getControllingPlayer() == worker->getControllingPlayer() &&
+		goal->findUpdateModule(NAMEKEY("SupplyCenterDockUpdate")))
+	{
+		return TheGameLogic->findObjectByID(goal->getID());
+	}
+	// Match the gathering decision without changing simulation state from the HUD.
+	ResourceGatheringManager *resources = worker->getControllingPlayer()->getResourceGatheringManager();
+	return resources ? resources->findBestSupplyCenter(worker, TRUE) : nullptr;
+}
+
+void WorkerAIUpdate::assignSupplyHome(Object *home)
+{
+	m_supplyHomeInitialized = TRUE;
+	m_supplyWorksite = INVALID_ID;
+	m_supplyHome = home ? home->getID() : INVALID_ID;
+	if (!getSupplyHome())
+	{
+		m_supplyHome = INVALID_ID;
+	}
+	m_supplyHomeActive = m_supplyHome != INVALID_ID;
+	m_followingSupplyHome = FALSE;
+}
+
+Bool WorkerAIUpdate::updateSupplyHome()
+{
+	Object *owner = getObject();
+	if (!m_supplyHomeInitialized && owner->getProducerID() != INVALID_ID)
+	{
+		assignSupplyHome(TheGameLogic->findObjectByID(owner->getProducerID()));
+	}
+	Object *dock = getAIStateType() == AI_DOCK ? getStateMachine()->getGoalObject() : nullptr;
+	if (dock && dock->findUpdateModule(NAMEKEY("SupplyWarehouseDockUpdate")))
+	{
+		// A worker already collecting when an older save loads keeps its current pile.
+		m_supplyWorksite = dock->getID();
+	}
+	if (getSupplyWorksite() || (m_numberBoxes > 0 && !m_followingSupplyHome &&
+		(m_supplyHomeActive || m_supplyWorksite != INVALID_ID)))
+	{
+		if (dock && dock->findUpdateModule(NAMEKEY("SupplyCenterDockUpdate")) && !canDeliverFromWorksite(dock))
+		{
+			aiIdle(CMD_FROM_AI);
+			m_supplyTruckStateMachine->resetToDefaultState();
+			setForceWantingState(TRUE);
+		}
+		return FALSE;
+	}
+	if (m_forcePending && getSupplyHome())
+	{
+		m_supplyHomeActive = TRUE;
+	}
+	if (!m_supplyHomeActive || owner->isContained() || getAIStateType() == AI_FOLLOW_EXITPRODUCTION_PATH ||
+		getAIStateType() == AI_EXIT)
+	{
+		return FALSE;
+	}
+	Object *home = getSupplyHome();
+	if (!home)
+	{
+		m_supplyHome = INVALID_ID;
+		if (m_followingSupplyHome)
+		{
+			m_followingSupplyHome = FALSE;
+			aiIdle(CMD_FROM_AI);
+			setForceWantingState(TRUE);
+		}
+		return FALSE;
+	}
+	const Bool moving = home->getAI() && home->getAI()->isMoving();
+	const Real distance = ThePartitionManager->getDistanceSquared(owner, home, FROM_BOUNDINGSPHERE_2D);
+	const Bool unavailable = home->isContained() || home->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) ||
+		home->isDisabledByType(DISABLED_CHRONO);
+	Bool follow = moving || unavailable || (m_followingSupplyHome && distance > 100.0f * 100.0f);
+	if (!follow && m_numberBoxes == 0 && (m_followingSupplyHome || isIdle() ||
+		m_supplyTruckStateMachine->getCurrentStateID() == ST_REGROUPING))
+	{
+		follow = owner->getControllingPlayer()->getResourceGatheringManager()->findBestSupplyWarehouse(owner) == nullptr;
+	}
+	if (follow)
+	{
+		if (!m_followingSupplyHome)
+		{
+			aiIdle(CMD_FROM_AI);
+			m_followingSupplyHome = TRUE;
+		}
+		if (!unavailable && (moving || distance > 60.0f * 60.0f) && (isIdle() || getGoalObject() != home))
+		{
+			aiMoveToObject(home, CMD_FROM_AI);
+		}
+		return TRUE;
+	}
+	if (m_followingSupplyHome)
+	{
+		m_followingSupplyHome = FALSE;
+		aiIdle(CMD_FROM_AI);
+		m_supplyTruckStateMachine->resetToDefaultState();
+		setForceWantingState(TRUE);
+	}
+	if (m_forcePending && isIdle())
+	{
+		Object *warehouse = owner->getControllingPlayer()->getResourceGatheringManager()->findBestSupplyWarehouse(owner);
+		if (warehouse)
+		{
+			m_forcePending = FALSE;
+			aiDock(warehouse, CMD_FROM_AI);
+		}
+	}
+	return FALSE;
+}
+
 Bool WorkerAIUpdate::isAvailableForSupplying() const
 {
 	return true;
@@ -275,6 +457,11 @@ UpdateSleepTime WorkerAIUpdate::update()
 	///@todo shouldn't this be at a higher level?
 	if( getObject()->isEffectivelyDead() )
 		return UPDATE_SLEEP_NONE;
+
+	if (getProductionFollowID() != INVALID_ID || updateSupplyHome())
+	{
+		return UPDATE_SLEEP_NONE;
+	}
 
 	// run our own state machine, and the appropriate sub machine
 	m_workerMachine->updateStateMachine();
@@ -566,6 +753,19 @@ void WorkerAIUpdate::privateIdle(CommandSourceType cmdSource)
 //----------------------------------------------------------------------------------------
 void WorkerAIUpdate::privateDock( Object *dock, CommandSourceType cmdSource )
 {
+	if (dock && cmdSource == CMD_FROM_PLAYER)
+	{
+		m_supplyHomeInitialized = TRUE;
+		if (dock->findUpdateModule(NAMEKEY("SupplyCenterDockUpdate")))
+		{
+			assignSupplyHome(dock);
+		}
+
+	}
+	if (dock && dock->findUpdateModule(NAMEKEY("SupplyWarehouseDockUpdate")))
+	{
+		m_supplyWorksite = dock->getID();
+	}
 	AIUpdateInterface::privateDock( dock, cmdSource );
 
 	// If this is a command from a player, I will remember this as my favorite dock to override
@@ -627,6 +827,26 @@ void WorkerAIUpdate::privateResumeConstruction( Object *obj, CommandSourceType c
 //-------------------------------------------------------------------------------------------------
 /** Issue and order to the dozer */
 //-------------------------------------------------------------------------------------------------
+
+Bool WorkerAIUpdate::refreshBuildPosition(DozerTask task)
+{
+	if (task != DOZER_TASK_BUILD && task != DOZER_TASK_REPAIR)
+	{
+		return FALSE;
+	}
+	Object *target = TheGameLogic->findObjectByID(getTaskTarget(task));
+	Coord3D position;
+	if (!target || !DozerAIUpdate::findAlternateBuildPosition(getObject(), target,
+		getDockPoint(task, DOZER_DOCK_POINT_ACTION), position))
+	{
+		return FALSE;
+	}
+	m_dockPoint[task][DOZER_DOCK_POINT_START].location = position;
+	m_dockPoint[task][DOZER_DOCK_POINT_ACTION].location = position;
+	m_dockPoint[task][DOZER_DOCK_POINT_END].location = position;
+	return TRUE;
+}
+
 void WorkerAIUpdate::newTask( DozerTask task, Object* target )
 {
 
@@ -677,6 +897,12 @@ void WorkerAIUpdate::newTask( DozerTask task, Object* target )
 		m_dockPoint[ task ][ DOZER_DOCK_POINT_END ].location		= position;
 
 	}
+
+	clearRallyRouting();
+	clearProductionFollow();
+	assignSupplyHome(nullptr);
+	m_forcePending = FALSE;
+	m_forcedBusyPending = TRUE;
 
 	// set the new task target and the frame in which we got this order
 	m_task[ task ].m_targetObjectID = target->getID();
@@ -1072,6 +1298,17 @@ void WorkerAIUpdate::aiDoCommand(const AICommandParms* parms)
 
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
+
+	if (parms->m_cmdSource == CMD_FROM_PLAYER || parms->m_cmdSource == CMD_FROM_SCRIPT)
+	{
+		const Bool resumeSupply = m_forcePending &&
+			(parms->m_cmd == AICMD_EXIT || parms->m_cmd == AICMD_EXIT_INSTANTLY);
+		Object *resumeHome = resumeSupply ? getObject()->getContainedBy() : nullptr;
+		assignSupplyHome(resumeHome);
+		m_preferredDock = INVALID_ID;
+		m_forcePending = resumeSupply;
+		m_forcedBusyPending = !resumeSupply && parms->m_cmd != AICMD_DOCK;
+	}
 
 	// create our machines if they don't yet exist
 	createMachines();
@@ -1517,6 +1754,10 @@ void WorkerAIUpdate::crc( Xfer *xfer )
 {
 	// extend base class
 	AIUpdateInterface::crc(xfer);
+	xfer->xferObjectID(&m_supplyHome);
+	xfer->xferBool(&m_supplyHomeActive);
+	xfer->xferBool(&m_followingSupplyHome);
+	xfer->xferObjectID(&m_supplyWorksite);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1531,7 +1772,7 @@ void WorkerAIUpdate::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
 	XferVersion currentVersion = 1;
 #else
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 4;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -1585,6 +1826,17 @@ void WorkerAIUpdate::xfer( Xfer *xfer )
 
 	//-------------------------- xfer Worker info
 	xfer->xferSnapshot(m_workerMachine);
+	if (version >= 3)
+	{
+		xfer->xferObjectID(&m_supplyHome);
+		xfer->xferBool(&m_supplyHomeActive);
+		xfer->xferBool(&m_followingSupplyHome);
+		xfer->xferBool(&m_supplyHomeInitialized);
+	}
+	if (version >= 4)
+	{
+		xfer->xferObjectID(&m_supplyWorksite);
+	}
 
 }
 
