@@ -202,6 +202,9 @@ static GameWindow *   comboBoxAlliedDecals        = nullptr;
 static GameWindow *   comboBoxBuildTimers         = nullptr;
 static GameWindow *   comboBoxActionLines         = nullptr;
 static GameWindow *   comboBoxCastMode            = nullptr;
+static GameWindow *   comboBoxAttackMode          = nullptr;
+static GameWindow *   checkAutoAttackInRange = nullptr;
+static GameWindow *   checkAttackQuickCast        = nullptr;
 static GameWindow *   comboBoxTextureFilter       = nullptr;
 static GameWindow *   comboBoxAnisotropy          = nullptr;
 static GameWindow *   comboBoxRenderFPSLimit      = nullptr;
@@ -265,6 +268,8 @@ static GameWindow *   checkSmoothUnitMotion       = nullptr;
 static const char *const HealthBarModeNames[] = { "Classic", "Damaged", "Always" };
 static const char *const BuildTimerModeNames[] = { "None", "Seconds", "Auto" };
 static const char *const CastModeNames[] = { "Normal", "QuickCast", "QuickCastWithIndicator" };
+static const char *const AttackModeNames[] = { "Normal", "Smart" };
+static_assert( ARRAY_SIZE(AttackModeNames) == AttackMode_Count, "AttackModeNames out of date" );
 static const Int AnisotropyLevels[] = { 2, 4, 8, 16 };
 static const Int ShadowMapResolutions[] = { 512, 1024, 2048, 4096 };
 static const Int SuperSamplingPercents[] = { 100, 150, 200 };
@@ -501,10 +506,12 @@ struct BoolOption
 
 static const BoolOption BoolOptions[] =
 {
+	{ &checkAutoAttackInRange, "AutoAttackInRange", &OptionPreferences::getAutoAttackInRange, &GlobalData::m_autoAttackInRange, TRUE },
+	{ &checkAttackQuickCast, "AttackQuickCast", &OptionPreferences::getAttackQuickCast, &GlobalData::m_attackQuickCast, TRUE },
 	{ &checkNumericalHealth, "NumericalHealth", &OptionPreferences::getNumericalHealthEnabled, &GlobalData::m_numericalHealth, FALSE },
 	{ &checkSmartPips, "SmartPips", &OptionPreferences::getSmartPipsEnabled, &GlobalData::m_smartPips, FALSE },
-	{ &checkSelectionCircle, "SelectionCircle", &OptionPreferences::getSelectionCircleEnabled, &GlobalData::m_selectionCircleEnabled, FALSE },
-	{ &checkDefensesRangeCircle, "DefensesRangeCircle", &OptionPreferences::getDefensesRangeCircleEnabled, &GlobalData::m_defensesRangeCircle, FALSE },
+	{ &checkSelectionCircle, "SelectionCircle", &OptionPreferences::getSelectionCircleEnabled, &GlobalData::m_selectionCircleEnabled, TRUE },
+	{ &checkDefensesRangeCircle, "DefensesRangeCircle", &OptionPreferences::getDefensesRangeCircleEnabled, &GlobalData::m_defensesRangeCircle, TRUE },
 	{ &checkObjectDecals, "ObjectDecals", &OptionPreferences::getObjectDecalsEnabled, &GlobalData::m_objectDecalsEnabled, TRUE },
 	{ &checkEasyMilitaryDrag, "EasyMilitaryDrag", &OptionPreferences::getEasyMilitaryDragEnabled, &GlobalData::m_easyMilitaryDrag, FALSE },
 	{ &checkSmartSelection, "SmartSelection", &OptionPreferences::getSmartSelectionEnabled, &GlobalData::m_smartSelection, TRUE },
@@ -514,7 +521,7 @@ static const BoolOption BoolOptions[] =
 	{ &checkNewRadar, "NewRadar", &OptionPreferences::getNewRadarEnabled, &GlobalData::m_newRadar, FALSE },
 	{ &checkGridHotkeys, "GridHotkeys", &OptionPreferences::getGridHotkeysEnabled, &GlobalData::m_gridHotkeysEnabled, FALSE },
 	{ &checkGridHotkeyUnitOrders, "GridHotkeyUnitOrders", &OptionPreferences::getGridHotkeyUnitOrders, &GlobalData::m_gridHotkeyUnitOrders, TRUE },
-	{ &checkKeyboardOverlay, "KeyboardOverlay", &OptionPreferences::getKeyboardOverlayEnabled, &GlobalData::m_keyboardOverlayEnabled, FALSE },
+	{ &checkKeyboardOverlay, "KeyboardOverlay", &OptionPreferences::getKeyboardOverlayEnabled, &GlobalData::m_keyboardOverlayEnabled, TRUE },
 	{ &checkKeyboardOverlayBackdrop, "KeyboardOverlayBackdrop", &OptionPreferences::getKeyboardOverlayBackdropEnabled, &GlobalData::m_keyboardOverlayBackdrop, TRUE },
 	{ &checkBloom, "Bloom", &OptionPreferences::getBloomEnabled, &GlobalData::m_useBloom, FALSE },
 	{ &checkBloomDebug, "BloomDebug", &OptionPreferences::getBloomDebugEnabled, &GlobalData::m_bloomDebug, FALSE },
@@ -623,6 +630,7 @@ static void populateGameOptions()
 	setComboPos( comboBoxBuildTimers, pref->getBuildTimerDisplayMode() );
 	setComboPos( comboBoxActionLines, pref->getActionLineMode() );
 	setComboPos( comboBoxCastMode, pref->getCastMode() );
+	setComboPos( comboBoxAttackMode, pref->getAttackMode() );
 	setComboPos( comboBoxTextureFilter, pref->getTextureFilterMode() );
 	setComboPos( comboBoxAnisotropy, levelIndex( AnisotropyLevels, ARRAY_SIZE(AnisotropyLevels), pref->getTextureAnisotropyLevel() ) );
 
@@ -674,6 +682,7 @@ static void setGameOptionsDefaults()
 	setComboPos( comboBoxBuildTimers, BuildTimerDisplayMode_Default );
 	setComboPos( comboBoxActionLines, ActionLineMode_Default );
 	setComboPos( comboBoxCastMode, CastMode_Default );
+	setComboPos( comboBoxAttackMode, AttackMode_Default );
 	setComboPos( comboBoxTextureFilter, TextureFilterClass::TEXTURE_FILTER_BILINEAR );
 	setComboPos( comboBoxAnisotropy, levelIndex( AnisotropyLevels, ARRAY_SIZE(AnisotropyLevels), TextureFilterClass::TEXTURE_FILTER_ANISOTROPIC_2X ) );
 
@@ -1201,6 +1210,10 @@ static void saveOptions()
 		(*pref)["CastMode"] = CastModeNames[idx];
 		TheWritableGlobalData->m_castMode = idx;
 
+		idx = clamp( 0, getComboPos( comboBoxAttackMode, pref->getAttackMode() ), (Int)AttackMode_Count - 1 );
+		(*pref)["AttackMode"] = AttackModeNames[idx];
+		TheWritableGlobalData->m_attackMode = idx;
+
 		for (Int i = 0; i < ARRAY_SIZE(BoolOptions); ++i)
 		{
 			const BoolOption &option = BoolOptions[i];
@@ -1706,6 +1719,13 @@ static void addComboEntries( GameWindow *combo, const char *labelPrefix, Int cou
 }
 
 // Finds the panel controls, gives them their words and fills the combo boxes
+static UnicodeString attackModeText( const char *label, const wchar_t *fallback )
+{
+	Bool exists = false;
+	UnicodeString text = TheGameText->fetch(label, &exists);
+	return exists ? text : UnicodeString(fallback);
+}
+
 static void initGameOptionsWindows()
 {
 	WinGameOptions = findOptionsWindow( "OptionsMenu.wnd:WinGameOptions", WinGameOptionsID );
@@ -1732,6 +1752,9 @@ static void initGameOptionsWindows()
 	comboBoxBuildTimers = findOptionsWindow( "OptionsMenu.wnd:ComboBoxBuildTimers" );
 	comboBoxActionLines = findOptionsWindow( "OptionsMenu.wnd:ComboBoxActionLines" );
 	comboBoxCastMode = findOptionsWindow( "OptionsMenu.wnd:ComboBoxCastMode" );
+	comboBoxAttackMode = findOptionsWindow( "OptionsMenu.wnd:ComboBoxAttackMode" );
+	checkAutoAttackInRange = findOptionsWindow("OptionsMenu.wnd:CheckAutoAttackInRange");
+	checkAttackQuickCast = findOptionsWindow("OptionsMenu.wnd:CheckAttackQuickCast");
 	comboBoxTextureFilter = findOptionsWindow( "OptionsMenu.wnd:ComboBoxTextureFilter" );
 	comboBoxAnisotropy = findOptionsWindow( "OptionsMenu.wnd:ComboBoxAnisotropy" );
 	checkNumericalHealth = findOptionsWindow( "OptionsMenu.wnd:CheckNumericalHealth" );
@@ -1880,6 +1903,36 @@ static void initGameOptionsWindows()
 	addComboEntries( comboBoxBuildTimers, "GUI:BuildTimers", BuildTimerDisplayMode_Count );
 	addComboEntries( comboBoxActionLines, "GUI:ActionLines", ActionLineMode_Count );
 	addComboEntries( comboBoxCastMode, "GUI:CastMode", CastMode_Count );
+	if (checkAutoAttackInRange)
+	{
+		GadgetCheckBoxSetText(checkAutoAttackInRange, attackModeText("GUI:AutoAttackInRange", L"Auto attack in weapon range"));
+		GameWindow *heading = findOptionsWindow("OptionsMenu.wnd:GridHotkeysGroupLabel");
+		if (heading)
+		{
+			GadgetStaticTextSetText(heading, attackModeText("GUI:OrdersAndHotkeys", L"Orders and hotkeys"));
+		}
+		checkAutoAttackInRange->winSetTooltip(attackModeText("TOOLTIP:AutoAttackInRange", L"Automatically engage visible enemies in weapon range. Turrets track visible targets while moving. Hold Fire still prevents firing."));
+	}
+	if (checkAttackQuickCast)
+	{
+		GadgetCheckBoxSetText(checkAttackQuickCast, attackModeText("GUI:AttackQuickCast", L"Quick attack at cursor"));
+		checkAttackQuickCast->winSetTooltip(attackModeText("TOOLTIP:AttackQuickCast", L"Press the attack hotkey to attack at the cursor without another click. Hold it to update the destination."));
+	}
+	GameWindow *attackLabel = findOptionsWindow("OptionsMenu.wnd:AttackModeLabel");
+	if (attackLabel)
+	{
+		GadgetStaticTextSetText(attackLabel, attackModeText("GUI:AttackMode", L"Attack mode"));
+	}
+	if (comboBoxAttackMode)
+	{
+		GadgetComboBoxReset(comboBoxAttackMode);
+		const Color white = GameMakeColor(255, 255, 255, 255);
+		GadgetComboBoxAddEntry(comboBoxAttackMode, attackModeText("GUI:AttackMode0", L"Normal"), white);
+		GadgetComboBoxAddEntry(comboBoxAttackMode, attackModeText("GUI:AttackMode1", L"Smart"), white);
+		GadgetComboBoxSetMaxDisplay(comboBoxAttackMode, AttackMode_Count);
+		comboBoxAttackMode->winSetTooltip(attackModeText("TOOLTIP:AttackMode",
+			L"Normal: move and fight along the route. Smart: prioritize an enemy near the clicked point."));
+	}
 	addComboEntries( comboBoxTextureFilter, "GUI:TextureFilter", TextureFilterClass::TEXTURE_FILTER_COUNT );
 	addComboEntries( comboBoxAnisotropy, "GUI:Anisotropy", ARRAY_SIZE(AnisotropyLevels) );
 	if (comboBoxGridHotkeyLayout)
