@@ -1,0 +1,288 @@
+--- a/window/genpowersshortcutbarus.wnd
++++ b/window/genpowersshortcutbarus.wnd
+@@ -14,9 +14,9 @@
+ 
+   WINDOWTYPE = USER;
+ 
+-  SCREENRECT = UPPERLEFT: 1821 6,
+-
+-               BOTTOMRIGHT: 1920 778,
++  SCREENRECT = UPPERLEFT: 1830 6,
++
++               BOTTOMRIGHT: 1920 709,
+ 
+                CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -106,9 +106,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 678,
+-
+-                 BOTTOMRIGHT: 1920 788,
++    SCREENRECT = UPPERLEFT: 1812 618,
++
++                 BOTTOMRIGHT: 1920 718,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -198,9 +198,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 703,
+-
+-                   BOTTOMRIGHT: 1911 763,
++      SCREENRECT = UPPERLEFT: 1844 640,
++
++                   BOTTOMRIGHT: 1912 695,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -296,9 +296,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 609,
+-
+-                 BOTTOMRIGHT: 1920 701,
++    SCREENRECT = UPPERLEFT: 1812 555,
++
++                 BOTTOMRIGHT: 1920 638,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -388,9 +388,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 634,
+-
+-                   BOTTOMRIGHT: 1911 694,
++      SCREENRECT = UPPERLEFT: 1844 577,
++
++                   BOTTOMRIGHT: 1912 632,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -486,9 +486,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 540,
+-
+-                 BOTTOMRIGHT: 1920 632,
++    SCREENRECT = UPPERLEFT: 1812 492,
++
++                 BOTTOMRIGHT: 1920 576,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -578,9 +578,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 565,
+-
+-                   BOTTOMRIGHT: 1911 625,
++      SCREENRECT = UPPERLEFT: 1844 515,
++
++                   BOTTOMRIGHT: 1912 569,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -676,9 +676,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 471,
+-
+-                 BOTTOMRIGHT: 1920 563,
++    SCREENRECT = UPPERLEFT: 1812 429,
++
++                 BOTTOMRIGHT: 1920 513,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -768,9 +768,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 496,
+-
+-                   BOTTOMRIGHT: 1911 556,
++      SCREENRECT = UPPERLEFT: 1844 452,
++
++                   BOTTOMRIGHT: 1912 506,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -866,9 +866,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 402,
+-
+-                 BOTTOMRIGHT: 1920 494,
++    SCREENRECT = UPPERLEFT: 1812 366,
++
++                 BOTTOMRIGHT: 1920 450,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -958,9 +958,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 427,
+-
+-                   BOTTOMRIGHT: 1911 487,
++      SCREENRECT = UPPERLEFT: 1844 389,
++
++                   BOTTOMRIGHT: 1912 444,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1056,9 +1056,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 333,
+-
+-                 BOTTOMRIGHT: 1920 425,
++    SCREENRECT = UPPERLEFT: 1812 304,
++
++                 BOTTOMRIGHT: 1920 387,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1148,9 +1148,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 358,
+-
+-                   BOTTOMRIGHT: 1911 418,
++      SCREENRECT = UPPERLEFT: 1844 326,
++
++                   BOTTOMRIGHT: 1912 381,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1246,9 +1246,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 264,
+-
+-                 BOTTOMRIGHT: 1920 356,
++    SCREENRECT = UPPERLEFT: 1812 241,
++
++                 BOTTOMRIGHT: 1920 324,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1338,9 +1338,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 289,
+-
+-                   BOTTOMRIGHT: 1911 349,
++      SCREENRECT = UPPERLEFT: 1844 264,
++
++                   BOTTOMRIGHT: 1912 318,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1436,9 +1436,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 195,
+-
+-                 BOTTOMRIGHT: 1920 287,
++    SCREENRECT = UPPERLEFT: 1812 178,
++
++                 BOTTOMRIGHT: 1920 262,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1528,9 +1528,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 220,
+-
+-                   BOTTOMRIGHT: 1911 280,
++      SCREENRECT = UPPERLEFT: 1844 201,
++
++                   BOTTOMRIGHT: 1912 255,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1626,9 +1626,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 126,
+-
+-                 BOTTOMRIGHT: 1920 218,
++    SCREENRECT = UPPERLEFT: 1812 115,
++
++                 BOTTOMRIGHT: 1920 199,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1718,9 +1718,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 151,
+-
+-                   BOTTOMRIGHT: 1911 211,
++      SCREENRECT = UPPERLEFT: 1844 138,
++
++                   BOTTOMRIGHT: 1912 193,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1816,9 +1816,9 @@
+ 
+     WINDOWTYPE = USER;
+ 
+-    SCREENRECT = UPPERLEFT: 1801 57,
+-
+-                 BOTTOMRIGHT: 1920 149,
++    SCREENRECT = UPPERLEFT: 1812 52,
++
++                 BOTTOMRIGHT: 1920 136,
+ 
+                  CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -1908,9 +1908,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 82,
+-
+-                   BOTTOMRIGHT: 1911 142,
++      SCREENRECT = UPPERLEFT: 1844 75,
++
++                   BOTTOMRIGHT: 1912 130,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 
+@@ -2098,9 +2098,9 @@
+ 
+       WINDOWTYPE = PUSHBUTTON;
+ 
+-      SCREENRECT = UPPERLEFT: 1836 13,
+-
+-                   BOTTOMRIGHT: 1911 73,
++      SCREENRECT = UPPERLEFT: 1844 12,
++
++                   BOTTOMRIGHT: 1912 67,
+ 
+                    CREATIONRESOLUTION: 1920 1080;
+ 

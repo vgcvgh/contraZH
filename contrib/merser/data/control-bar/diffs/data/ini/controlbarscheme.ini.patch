@@ -1,0 +1,531 @@
+--- a/data/ini/controlbarscheme.ini
++++ b/data/ini/controlbarscheme.ini
+@@ -97,10 +97,10 @@
+   MinMaxButtonHightlited BlankTexture; SAMinMaxH
+   MinMaxButtonPushed BlankTexture; SAMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -123,9 +123,15 @@
+   CommandMarkerImage SAEmptyFrame; Exit transport icon
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName AmericaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName AmericaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName AmericaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage AmericaProGeneralsPowerWindow
+ End
+@@ -187,10 +193,10 @@
+   MinMaxButtonHightlited BlankTexture; SUMinMaxH
+   MinMaxButtonPushed BlankTexture; SUMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -212,9 +218,15 @@
+   ExpBarForegroundImage GlaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName GlaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName GlaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName GlaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage GlaProGeneralsPowerWindow
+ End
+@@ -276,10 +288,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -302,9 +314,15 @@
+   ExpBarForegroundImage ChinaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName ChinaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName ChinaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName ChinaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage ChinaProGeneralsPowerWindow
+ End
+@@ -389,9 +407,15 @@
+   CommandMarkerImage SAEmptyFrame; Exit transport icon
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName ObserverProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName ObserverProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName ObserverProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage AmericaProGeneralsPowerWindow
+ End
+@@ -454,10 +478,10 @@
+   MinMaxButtonHightlited BlankTexture; SAMinMaxH
+   MinMaxButtonPushed BlankTexture; SAMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -480,9 +504,15 @@
+   CommandMarkerImage SAEmptyFrame; Exit transport icon
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName AmericaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName AmericaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName AmericaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage AmericaProGeneralsPowerWindow
+ End
+@@ -543,10 +573,10 @@
+   MinMaxButtonHightlited BlankTexture; SAMinMaxH
+   MinMaxButtonPushed BlankTexture; SAMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -568,9 +598,15 @@
+   CommandMarkerImage SAEmptyFrame; Exit transport icon
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName AmericaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName AmericaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName AmericaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage AmericaProGeneralsPowerWindow
+ End
+@@ -632,10 +668,10 @@
+   MinMaxButtonHightlited BlankTexture; SAMinMaxH
+   MinMaxButtonPushed BlankTexture; SAMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -658,9 +694,15 @@
+   CommandMarkerImage SAEmptyFrame; Exit transport icon
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName AmericaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName AmericaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName AmericaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage AmericaProGeneralsPowerWindow
+ End
+@@ -747,10 +789,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -773,9 +815,15 @@
+   ExpBarForegroundImage ChinaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName ChinaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName ChinaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName ChinaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage ChinaProGeneralsPowerWindow
+ End
+@@ -838,10 +886,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -864,9 +912,15 @@
+   ExpBarForegroundImage ChinaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName ChinaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName ChinaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName ChinaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage ChinaProGeneralsPowerWindow
+ 
+@@ -931,10 +985,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+ 
+@@ -957,9 +1011,15 @@
+   ExpBarForegroundImage ChinaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName ChinaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName ChinaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName ChinaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage ChinaProGeneralsPowerWindow
+ 
+@@ -1040,10 +1100,10 @@
+   MinMaxButtonHightlited BlankTexture; SUMinMaxH
+   MinMaxButtonPushed BlankTexture; SUMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -1065,9 +1125,15 @@
+   ExpBarForegroundImage GlaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName GlaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName GlaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName GlaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage GlaProGeneralsPowerWindow
+ 
+@@ -1131,10 +1197,10 @@
+   MinMaxButtonHightlited BlankTexture; SUMinMaxH
+   MinMaxButtonPushed BlankTexture; SUMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -1156,9 +1222,15 @@
+   ExpBarForegroundImage GlaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName GlaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName GlaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName GlaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage GlaProGeneralsPowerWindow
+ 
+@@ -1222,10 +1294,10 @@
+   MinMaxButtonHightlited BlankTexture; SUMinMaxH
+   MinMaxButtonPushed BlankTexture; SUMinMaxP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -1247,9 +1319,15 @@
+   ExpBarForegroundImage GlaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName GlaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName GlaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName GlaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage GlaProGeneralsPowerWindow
+ 
+@@ -1312,10 +1390,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -1338,9 +1416,15 @@
+   ExpBarForegroundImage ChinaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName ChinaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName ChinaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName ChinaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage ChinaProGeneralsPowerWindow
+ 
+@@ -1402,10 +1486,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -1428,9 +1512,15 @@
+   ExpBarForegroundImage GlaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName GlaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName GlaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName GlaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage GlaProGeneralsPowerWindow
+ 
+@@ -1492,10 +1582,10 @@
+   MinMaxButtonHightlited BlankTexture; SNMaxMinH
+   MinMaxButtonPushed BlankTexture; SNMaxMinP
+ 
+-  MinMaxUL X:1829 Y:802
+-  MinMaxLR X:1920 Y:833
+-  GeneralUL X:1829 Y:840
+-  GeneralLR X:1920 Y:871
++  MinMaxUL X:1806 Y:732
++  MinMaxLR X:1920 Y:771
++  GeneralUL X:1806 Y:780
++  GeneralLR X:1920 Y:819
+   UAttackUL X:276 Y:740
+   UAttackLR X:340 Y:804
+   
+@@ -1518,9 +1608,15 @@
+   ExpBarForegroundImage AmericaProExpBar
+   ImagePart
+     Position X:0 Y:568
+-    Size X:1920 Y:512
+-    ImageName AmericaProCommandBar
+-    Layer 4 ;; layer means how deep the image will be drawn, it's a number between 0-5 with 0 being on top 
++    Size X:1620 Y:512
++    ImageName AmericaProCommandBarLeft
++    Layer 4
++  End
++  ImagePart
++    Position X:1545 Y:440
++    Size X:375 Y:640
++    ImageName AmericaProCommandBarRight
++    Layer 4
+   End
+   PowerPurchaseImage AmericaProGeneralsPowerWindow
+ 
