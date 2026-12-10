@@ -171,6 +171,14 @@ TextureClass *	W3DAssetManager::Get_Texture
 	if (filename && *filename && _strnicmp(filename,"ZHC",3) == 0)
 		allow_reduction = false;	//don't allow reduction on our infantry textures.
 
+	if (filename && (_stricmp(filename, "AttackRangeLocal32.tga") == 0 ||
+		_stricmp(filename, "SelectionRingLocal32.tga") == 0 ||
+		_stricmp(filename, "SelectionFocusLocal32.tga") == 0))
+	{
+		allow_reduction = false;
+		allow_compression = false;
+	}
+
 	return WW3DAssetManager::Get_Texture(	filename,
 		mip_level_count,
 		texture_format,

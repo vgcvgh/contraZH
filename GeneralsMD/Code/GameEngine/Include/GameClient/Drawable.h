@@ -421,7 +421,7 @@ public:
 	void colorFlash( const RGBColor *color, UnsignedInt decayFrames = DEF_DECAY_FRAMES, UnsignedInt attackFrames = 0, UnsignedInt sustainAtPeak = 0 );  ///< flash a drawable in the color specified for a short time
 	void colorTint( const RGBColor *color );	 ///< tint this drawable the color specified
 	void setTintEnvelope( const RGBColor *color, Real attack, Real decay );	 ///< how to transition color
-	void flashAsSelected( const RGBColor *color = nullptr ); ///< drawable takes care of the details if you spec no color
+	void flashAsSelected( const RGBColor *color = nullptr, UnsignedInt decayFrames = 4 ); ///< drawable takes care of the details if you spec no color
 
 	/// Return true if drawable has been marked as "selected"
 	Bool isSelected() const {	return m_selected; }
@@ -429,6 +429,8 @@ public:
 	// TheSuperHackers @feature Green selection ring decal (Options.ini: SelectionCircle).
 	// Client only -- never xfer'd, never read by game logic.
 	void updateSelectionDecal( void );
+	void setRallyTargetHighlighted(Bool highlighted);
+	Bool isRallyTargetHighlighted() const { return m_rallyTargetHighlighted; }
 	void onSelected();														///< Work unrelated to selection that must happen at time of selection
 	void onUnselected();													///< Work unrelated to selection that must happen at time of unselection
 
@@ -814,6 +816,7 @@ private:
 	Real m_jammingOverlayIntensity;			///< opacity of the scrolling jamming overlay pass, 0 = no pass
 	Real m_frozenOverlayIntensity;			///< opacity of the frozen overlay pass, 0 = no pass
 	// --------- BYTE-SIZED THINGS GO HERE
+	Bool m_rallyTargetHighlighted;
 	Byte m_selected;						///< drawable is selected or not
 
 	Bool m_hidden;							///< drawable is "hidden" or not (overrides stealth effects)

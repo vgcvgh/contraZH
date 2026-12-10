@@ -137,6 +137,9 @@ class W3DProjectedShadow	: public Shadow
 		Real	m_decalOffsetV;		/// texture coordinate offset so not centered at object origin.
 		Int		m_flags;			/// custom rendering flags
 		Bool	m_replacedByShadowMap;	/// a real shadow, drawn by the shadow map instead while it is active
+		Bool	m_thinRing;
+		Bool	m_focusMarks;
+		Bool	m_roundedFootprint;
 		Bool	m_isFootprint;		/// drawn by the footprint pixel shader instead of its texture
 		Bool	m_footprintRing;	/// a ring whose radius is m_footprintTip, instead of a hexagon
 		Bool	m_footprintSideways;	/// the hexagon's points lie along the object's y axis instead of x

@@ -86,7 +86,7 @@ public:
 	// TheSuperHackers @feature Selection ring decal, in its own slot so it does not evict the
 	// horde or chem suit decal while a unit is selected.
 	// With footprint set, a renderer that can draws the object's collision shape instead of the ring.
-	virtual void setSelectionDecal(Bool enable, Real radius, Color color, Bool footprint = FALSE) {};
+	virtual void setSelectionDecal(Bool enable, Real radius, Color color, Bool footprint = FALSE, Bool focused = FALSE) {};
 
 	virtual void reactToTeleport() {};	///< object was instantly relocated (e.g. chronosphere) - break tread marks etc.
 
@@ -172,6 +172,8 @@ public:
 
 	// this method must ONLY be called from the client, NEVER From the logic, not even indirectly.
 	virtual Bool clientOnly_getRenderObjInfo(Coord3D* pos, Real* boundingSphereRadius, Matrix3D* transform) const = 0;
+	virtual Bool getRallyFoundationContact(const Coord3D &origin, Real dx, Real dy, Real &distance) = 0;
+	virtual Bool getSelectionFoundation(Coord3D &center, Coord2D &axis, Coord2D &halfSize) = 0;
 
 	// (gth) C&C3 adding these accessors to render object properties
 	virtual Bool clientOnly_getRenderObjBoundBox(OBBoxClass * boundbox) const = 0;
