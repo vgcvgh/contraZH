@@ -27,7 +27,8 @@
 // Author: Michael S. Booth, 2001-2002
 // Subsequently : John Ahlquist 2002 and a cast of thousands.
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "GameLogic/Module/ConvertToHijackedVehicleCrateCollide.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #define DEFINE_LOCOMOTORSET_NAMES					// for TheLocomotorSetNames[]
 #define DEFINE_AUTOACQUIRE_NAMES
@@ -53,9 +54,11 @@
 #include "GameClient/InGameUI.h"  // useful for printing quick debug strings when we need to
 
 #include "GameLogic/AI.h"
+#include "GameLogic/RallyPath.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/Locomotor.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/GasBehavior.h"
@@ -100,6 +103,7 @@ AIUpdateModuleData::AIUpdateModuleData()
 	m_forceFireAllWeapons = FALSE;
 	// TheSuperHackers @feature Default to allowing return fire while holding fire, so a held unit is not defenseless.
 	m_holdFireAllowsRetaliation = TRUE;
+	m_producedUnitsFollow = FALSE;
 	//m_attackAngle = 0.0f;
 	m_useAttackAngle = FALSE;
 	m_attackAngles.clear();
@@ -166,6 +170,7 @@ struct AttackAngleData
 		{	"Turret7",										AIUpdateModuleData::parseTurret,	NULL, offsetof(AIUpdateModuleData, m_turretData[6]) },
 		{	"Turret8",										AIUpdateModuleData::parseTurret,	NULL, offsetof(AIUpdateModuleData, m_turretData[7]) },
 		{ "AutoAcquireEnemiesWhenIdle", INI::parseBitString32, TheAutoAcquireEnemiesNames, offsetof(AIUpdateModuleData, m_autoAcquireEnemiesWhenIdle) },
+		{ "ProducedUnitsFollow", INI::parseBool, nullptr, offsetof(AIUpdateModuleData, m_producedUnitsFollow) },
 		{ "MoodAttackCheckRate",				INI::parseDurationUnsignedInt,		nullptr, offsetof(AIUpdateModuleData, m_moodAttackCheckRate) },
 #ifdef ALLOW_SURRENDER
 		{ "SurrenderDuration",					INI::parseDurationUnsignedInt,		nullptr, offsetof(AIUpdateModuleData, m_surrenderDuration) },
@@ -320,6 +325,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 {
 	int i;
 
+	clearRallyRouting();
+	clearProductionFollow();
 	m_priorWaypointID = 0xfacade;
 	m_currentWaypointID	= 0xfacade;
 	m_stateMachine = nullptr;
@@ -327,6 +334,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_currentVictimID = INVALID_ID;
 	m_desiredSpeed = FAST_AS_POSSIBLE;
 	m_lastCommandSource = CMD_FROM_AI;
+	m_hasPlayerOrder = FALSE;
+	m_playerOrderFrame = 0;
 	m_guardMode = GUARDMODE_NORMAL;
 	m_guardTargetType[0] = m_guardTargetType[1] = GUARDTARGET_NONE;
 	m_locationToGuard.zero();
@@ -374,6 +383,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_nextMoodCheckTime = 0;
 	// TheSuperHackers @feature Hold Fire always starts off.
 	m_isHoldingFire = FALSE;
+	m_playerStoppedFire = FALSE;
 	m_queuedShotsSlot = PRIMARY_WEAPON;
 	m_queuedShotsLeft = 0;
 	m_queuedShotsPos.zero();
@@ -401,6 +411,8 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_isBlocked = FALSE;
 	m_isBlockedAndStuck = FALSE;
 	m_forceMoveBackwards = FALSE;
+	m_preserveTurretTargets = FALSE;
+	m_moveAttackTargetID = INVALID_ID;
 	m_upgradedLocomotors = FALSE;
 	m_canPathThroughUnits = FALSE;
 	m_randomlyOffsetMoodCheck = FALSE;
@@ -800,6 +812,14 @@ AIUpdateInterface::~AIUpdateInterface()
 //=============================================================================
 void AIUpdateInterface::setTurretTargetObject(WhichTurretType tur, Object* o, Bool forceAttacking)
 {
+	if (o == nullptr && m_preserveTurretTargets)
+	{
+		Object *target = getTurretTargetObject(tur, FALSE);
+		if (target && !target->isEffectivelyDead() && getObject()->getRelationship(target) == ENEMIES)
+		{
+			return;
+		}
+	}
 	if (m_turretAI[tur])
 	{
 		m_turretAI[tur]->setTurretTargetObject(o, forceAttacking);
@@ -1273,7 +1293,7 @@ void AIUpdateInterface::fireQueuedShots()
 
 	Weapon* weapon = obj->getWeaponInWeaponSlot(m_queuedShotsSlot);
 	const Object* containedBy = obj->getContainedBy();
-	if (weapon == nullptr || obj->isEffectivelyDead() || weapon->getStatus() == OUT_OF_AMMO)
+	if (weapon == nullptr || obj->isEffectivelyDead() || isPlayerFireStopped() || weapon->getStatus() == OUT_OF_AMMO)
 	{
 		m_queuedShotsLeft = 0;
 	}
@@ -1336,8 +1356,21 @@ UpdateSleepTime AIUpdateInterface::update()
 
 	m_completedWaypoint = nullptr; // Reset so state machine update can set it if we just completed the path.
 
+	ConvertToHijackedVehicleCrateCollide *capture = ConvertToHijackedVehicleCrateCollide::find(getObject());
+	if (capture)
+	{
+		capture->updateCapture();
+	}
+
 	// assume we can sleep forever, unless the state machine (or turret, etc) demand otherwise
 	UpdateSleepTime subMachineSleep = UPDATE_SLEEP_FOREVER;
+
+	if ((getAIStateType() == AI_ATTACK_OBJECT && getLastCommandSource() == CMD_FROM_AI) ||
+		(getObject()->getContainedBy() && isIdle()))
+	{
+		if (Object *attacker = findRetaliationAircraft(getGoalObject()))
+			aiAttackObject(attacker, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI);
+	}
 
 	StateReturnType stRet = getStateMachine()->updateStateMachine();
 
@@ -1354,6 +1387,9 @@ UpdateSleepTime AIUpdateInterface::update()
 		subMachineSleep = UPDATE_SLEEP_NONE;
 	}
 
+	updateRallyRouting();
+	updateProductionFollow();
+	updatePlayerOrders();
 	fireQueuedShots();
 
 	// note that this is all OK with sleepiness, since m_movementComplete can
@@ -1402,6 +1438,39 @@ UpdateSleepTime AIUpdateInterface::update()
 		if (sleepForPathDelta < subMachineSleep)
 		{
 			subMachineSleep = UPDATE_SLEEP(sleepForPathDelta);
+		}
+	}
+
+	if (capture && capture->isCapturing())
+	{
+		subMachineSleep = UPDATE_SLEEP_NONE;
+	}
+
+	if (m_rallyPhase || m_hasPlayerOrder || !m_playerOrders.empty())
+	{
+		subMachineSleep = UPDATE_SLEEP_NONE;
+	}
+
+	if (hasAutomaticCombat() && subMachineSleep > UPDATE_SLEEP(3))
+	{
+		subMachineSleep = UPDATE_SLEEP(3);
+	}
+	if (resumeMoveAttackTarget())
+	{
+		subMachineSleep = UPDATE_SLEEP_NONE;
+	}
+	if (TheGlobalData->m_smartAttackMove && getLastCommandSource() == CMD_FROM_PLAYER &&
+		getObject()->getContain() && isAttacking())
+	{
+		Object *victim = getCurrentVictim();
+		if (victim && !victim->isEffectivelyDead() && getObject()->getRelationship(victim) == ENEMIES)
+		{
+			// Passengers can enter firing range after the carrier has already accepted the target.
+			orderFiringPassengers(victim, CMD_FROM_PLAYER, FALSE);
+			if (subMachineSleep > UPDATE_SLEEP(LOGICFRAMES_PER_SECOND / 5))
+			{
+				subMachineSleep = UPDATE_SLEEP(LOGICFRAMES_PER_SECOND / 5);
+			}
 		}
 	}
 
@@ -1461,7 +1530,7 @@ UpdateSleepTime AIUpdateInterface::update()
 	m_isInUpdate = FALSE;
 
 	// queued shots poll their weapon every frame, and the frame after the last one clears the firing status
-	if (m_completedWaypoint != nullptr || m_queuedShotsLeft > 0 || m_clearFiringStatusFrame != 0)
+	if (m_productionFollowID != INVALID_ID || m_completedWaypoint != nullptr || m_queuedShotsLeft > 0 || m_clearFiringStatusFrame != 0)
 	{
 		// sleep NONE here so that it will get reset next frame.
 		// this happen infrequently, so it shouldn't be an issue.
@@ -3344,6 +3413,40 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 	if (!isAllowedToRespondToAiCommands(parms))
 		return;
 
+	if (parms->m_cmdSource == CMD_FROM_PLAYER || parms->m_cmdSource == CMD_FROM_SCRIPT)
+	{
+		clearProductionFollow();
+	}
+	if (parms->m_cmdSource == CMD_FROM_PLAYER)
+	{
+		clearRallyRouting();
+	}
+
+	switch (parms->m_cmd)
+	{
+		case AICMD_ATTACK_OBJECT:
+		case AICMD_FORCE_ATTACK_OBJECT:
+		case AICMD_ATTACK_TEAM:
+		case AICMD_ATTACK_POSITION:
+		case AICMD_ATTACKMOVE_TO_POSITION:
+		case AICMD_SMART_ATTACKMOVE_TO_POSITION:
+		case AICMD_ATTACKFOLLOW_WAYPOINT_PATH:
+		case AICMD_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM:
+		case AICMD_ATTACK_AREA:
+			if (parms->m_cmdSource == CMD_FROM_PLAYER)
+			{
+				setPlayerStoppedFire(FALSE);
+			}
+			else if (isPlayerFireStopped())
+			{
+				return;
+			}
+			break;
+		default:
+			break;
+	}
+
+
 #ifdef ALLOW_SURRENDER
 	// surrendered items have very limited options, and only via AI cmds
 	if (isSurrendered())
@@ -3368,6 +3471,17 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 #endif
 
 
+	if (TheGlobalData->m_smartAttackMove && parms->m_cmdSource == CMD_FROM_PLAYER)
+	{
+		// A replacement player order must not inherit the previous path's retry delay.
+		m_pathTimestamp = 0;
+		setQueueForPathTime(0);
+		ConvertToHijackedVehicleCrateCollide *hijacker = ConvertToHijackedVehicleCrateCollide::find(getObject());
+		if (hijacker && parms->m_cmd != AICMD_ATTACKMOVE_TO_POSITION && parms->m_cmd != AICMD_ENTER)
+		{
+			hijacker->cancelCapture();
+		}
+	}
 	m_cappedLegs = 0;
 
 	// Any new order cancels a forced-reverse move; the REVERSE_MOVE case below re-sets it.
@@ -3377,6 +3491,51 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 	if (m_queuedShotsLeft <= 0)
 	{
 		m_attackPlacementShotsLeft = 0;
+	}
+
+	const Bool previousPreserveTurretTargets = m_preserveTurretTargets;
+	m_preserveTurretTargets = FALSE;
+	Bool retainMoveTarget = FALSE;
+	if (TheGlobalData->m_smartAttackMove && parms->m_cmdSource == CMD_FROM_PLAYER && getObject()->isMobile())
+	{
+		switch (parms->m_cmd)
+		{
+			case AICMD_MOVE_TO_POSITION:
+			case AICMD_MOVE_TO_POSITION_EVEN_IF_SLEEPING:
+			case AICMD_MOVE_TO_POSITION_REVERSE:
+			case AICMD_MOVE_TO_OBJECT:
+			case AICMD_TIGHTEN_TO_POSITION:
+			case AICMD_FOLLOW_PATH:
+			case AICMD_FOLLOW_PATH_APPEND:
+			case AICMD_FOLLOW_USER_PATH:
+			case AICMD_FOLLOW_WAYPOINT_PATH:
+			case AICMD_FOLLOW_WAYPOINT_PATH_EXACT:
+			case AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM:
+			case AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT:
+				retainMoveTarget = TRUE;
+				break;
+			default:
+				break;
+		}
+	}
+
+	if (retainMoveTarget)
+	{
+		Object *target = TheGameLogic->findObjectByID(m_moveAttackTargetID);
+		if (!target)
+		{
+			target = getCurrentVictim();
+		}
+		for (Int i = 0; !target && i < MAX_TURRETS; ++i)
+		{
+			target = getTurretTargetObject((WhichTurretType)i, FALSE);
+		}
+		m_moveAttackTargetID = target && !target->isEffectivelyDead() && getObject()->getRelationship(target) == ENEMIES ? target->getID() : INVALID_ID;
+		m_preserveTurretTargets = TRUE;
+	}
+	else if (parms->m_cmdSource != CMD_FROM_AI)
+	{
+		m_moveAttackTargetID = INVALID_ID;
 	}
 
 	switch (parms->m_cmd)
@@ -3429,7 +3588,20 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 		case AICMD_FOLLOW_EXITPRODUCTION_PATH:
 		{
 			std::vector<Coord3D> coords = parms->m_coords;
+			if (parms->m_obj && parms->m_obj->getRallyTargetID() != INVALID_ID && coords.size() > 1)
+			{
+				coords.pop_back();
+			}
 			privateFollowPath(&coords, parms->m_obj, parms->m_cmdSource, TRUE);
+			beginRallyRoute(parms->m_obj, TRUE);
+			Object *producer = parms->m_obj;
+			AIUpdateInterface *producerAI = producer ? producer->getAI() : nullptr;
+			ExitInterface *exit = producer ? producer->getObjectExitInterface() : nullptr;
+			if (producerAI && producerAI->getAIUpdateModuleData()->m_producedUnitsFollow &&
+				exit && !exit->getRallyPoint())
+			{
+				m_productionFollowID = producer->getID();
+			}
 			break;
 		}
 		case AICMD_ATTACK_OBJECT:
@@ -3449,6 +3621,10 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 			break;
 		case AICMD_ATTACKMOVE_TO_POSITION:
 			privateAttackMoveToPosition(&parms->m_pos, parms->m_intValue, parms->m_cmdSource);
+			break;
+		case AICMD_SMART_ATTACKMOVE_TO_POSITION:
+			privateAttackMoveToPosition(&parms->m_pos, parms->m_intValue, parms->m_cmdSource,
+				parms->m_coords.empty() ? &parms->m_pos : &parms->m_coords[0]);
 			break;
 		case AICMD_ATTACKFOLLOW_WAYPOINT_PATH:
 			privateAttackFollowWaypointPath(parms->m_waypoint, parms->m_intValue, FALSE, parms->m_cmdSource);
@@ -3609,6 +3785,7 @@ void AIUpdateInterface::aiDoCommand(const AICommandParms* parms)
 			DEBUG_CRASH(("unhandled AI command!"));
 			break;
 	}
+	m_preserveTurretTargets = previousPreserveTurretTargets;
 }
 
 
@@ -4179,6 +4356,13 @@ void AIUpdateInterface::privateAttackObject( Object *victim, Int maxShotsToFire,
 		return;
 	}
 
+	if (TheGlobalData->m_smartAttackMove && maxShotsToFire == NO_MAX_SHOTS_LIMIT &&
+		getAIStateType() == AI_ATTACK_OBJECT && getGoalObject() == victim)
+	{
+		setLastCommandSource(cmdSource);
+		return;
+	}
+
 	getStateMachine()->clear();
 	getStateMachine()->setGoalObject( victim );
 	setLastCommandSource( cmdSource );
@@ -4337,10 +4521,13 @@ void AIUpdateInterface::privateAttackPosition( const Coord3D *pos, Int maxShotsT
 /**
  * Attack move to the given location
  */
-void AIUpdateInterface::privateAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
+void AIUpdateInterface::privateAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource, const Coord3D *cursorTarget )
 {
-	if (m_isAiDead || getObject()->isMobile() == FALSE)
+	const Bool smartAttack = TheGlobalData->m_smartAttackMove && (cmdSource == CMD_FROM_PLAYER || cursorTarget) && getObject()->isAbleToAttack();
+	if (m_isAiDead || (!smartAttack && getObject()->isMobile() == FALSE))
+	{
 		return;
+	}
 
 	//Resetting the locomotor here was initially added for scripting purposes. It has been moved
 	//to the responsibility of the script to reset the locomotor before moving. This is needed because
@@ -4348,9 +4535,28 @@ void AIUpdateInterface::privateAttackMoveToPosition( const Coord3D *pos, Int max
 	//doesn't want to get reset when ordered to move.
 	//chooseLocomotorSet(LOCOMOTORSET_NORMAL);
 
+	ConvertToHijackedVehicleCrateCollide *hijacker = ConvertToHijackedVehicleCrateCollide::find(getObject());
+	if (hijacker && TheGlobalData->m_smartAttackMove && cmdSource == CMD_FROM_PLAYER)
+	{
+		hijacker->beginCapture(*pos);
+		if (hijacker->isCapturing())
+		{
+			return;
+		}
+	}
+
 	getStateMachine()->clear();
 	setGoalPositionClipped(pos, cmdSource);
 	setLastCommandSource( cmdSource );
+	getStateMachine()->setAttackMoveCursorTarget(cursorTarget);
+	if (smartAttack && cursorTarget)
+	{
+		for (Int turret = 0; turret < MAX_TURRETS; ++turret)
+		{
+			setTurretTargetObject((WhichTurretType)turret, nullptr);
+		}
+	}
+
 	getStateMachine()->setState( AI_ATTACK_MOVE_TO );
 
 	// do this after setting it as the current state, as the max-shots-to-fire is reset in AttackState::onEnter()
@@ -4523,6 +4729,14 @@ void AIUpdateInterface::privateEnter( Object *obj, CommandSourceType cmdSource )
 	Object *me = getObject();
 	if( me->isMobile() == FALSE )
 		return;
+
+	ConvertToHijackedVehicleCrateCollide *hijacker = ConvertToHijackedVehicleCrateCollide::find(me);
+	if (hijacker && obj && TheGlobalData->m_smartAttackMove && cmdSource == CMD_FROM_PLAYER &&
+		TheActionManager->canHijackVehicle(me, obj, cmdSource))
+	{
+		hijacker->beginCapture(*obj->getPosition(), obj);
+		return;
+	}
 
 	//Resetting the locomotor here was initially added for scripting purposes. It has been moved
 	//to the responsibility of the script to reset the locomotor before moving. This is needed because
@@ -5039,6 +5253,59 @@ AttitudeType AIUpdateInterface::getAttitude() const
 }
 
 // TheSuperHackers @feature Hold Fire stance.
+void AIUpdateInterface::setPlayerStoppedFire(Bool stopped)
+{
+	m_playerStoppedFire = stopped;
+	if (stopped)
+	{
+		m_moveAttackTargetID = INVALID_ID;
+		m_queuedShotsLeft = 0;
+		m_attackPlacementShotsLeft = 0;
+		for (Int i = 0; i < MAX_TURRETS; ++i)
+		{
+			setTurretTargetObject((WhichTurretType)i, nullptr, FALSE);
+		}
+	}
+	ContainModuleInterface *contain = getObject()->getContain();
+	if (contain)
+	{
+		const ContainedItemsList *lists[2] = { contain->getContainedItemsList(), contain->getAddOnList() };
+		for (Int index = 0; index < 2; ++index)
+		{
+			if (!lists[index] || (index == 1 && lists[1] == lists[0]))
+			{
+				continue;
+			}
+			for (ContainedItemsList::const_iterator it = lists[index]->begin(); it != lists[index]->end(); ++it)
+			{
+				Object *passenger = *it;
+				AIUpdateInterface *ai = passenger ? passenger->getAI() : nullptr;
+				if (ai && passenger->getControllingPlayer() == getObject()->getControllingPlayer())
+				{
+					ai->setPlayerStoppedFire(stopped);
+				}
+			}
+		}
+	}
+}
+
+Bool AIUpdateInterface::isPlayerFireStopped() const
+{
+	if (m_playerStoppedFire)
+	{
+		return TRUE;
+	}
+	for (const Object *container = getObject()->getContainedBy(); container; container = container->getContainedBy())
+	{
+		const AIUpdateInterface *ai = container->getAI();
+		if (ai && ai->m_playerStoppedFire)
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
 /**
  * Set the hold fire stance. This must only ever be called from the logic side
  * (via AIGroup::groupToggleHoldFire or Object::doCommandButton), never from client
@@ -5065,8 +5332,10 @@ void AIUpdateInterface::setHoldingFire( Bool holding )
  */
 Bool AIUpdateInterface::isFireSuppressedByHoldFire( void ) const
 {
-	if( m_isHoldingFire )
+	if (m_isHoldingFire || isPlayerFireStopped())
+	{
 		return TRUE;
+	}
 
 	// Walk up the containment chain. Containers with no AI (eg. garrisonable buildings)
 	// simply cannot hold fire, so keep walking past them.
@@ -5088,6 +5357,11 @@ Bool AIUpdateInterface::isFireSuppressedByHoldFire( void ) const
  */
 Bool AIUpdateInterface::isRetaliationAllowed( void ) const
 {
+	if (isPlayerFireStopped())
+	{
+		return FALSE;
+	}
+
 	// nearly every template allows retaliation, so answer without walking containment
 	if( getAIUpdateModuleData()->m_holdFireAllowsRetaliation )
 		return TRUE;
@@ -5351,9 +5625,95 @@ void AIUpdateInterface::setLoadFactors(Real speed, Real turnRate, Real accel, Re
 /**
  * Return the next object that our mood suggests we should attack.
  */
-Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuringIdle )
+namespace
+{
+Bool hasActiveBuildingCapture(const Object *object)
+{
+	const SpecialAbilityUpdate *infantry = object->findSpecialAbilityUpdate(SPECIAL_INFANTRY_CAPTURE_BUILDING);
+	const SpecialAbilityUpdate *lotus = object->findSpecialAbilityUpdate(SPECIAL_BLACKLOTUS_CAPTURE_BUILDING);
+	return (infantry && infantry->isActive()) || (lotus && lotus->isActive());
+}
+}
+
+Bool AIUpdateInterface::hasAutomaticCombat() const
+{
+	const Object *obj = getObject();
+	if (obj->isDisabled())
+	{
+		// Boarding sets HELD on riders, including those seated in a mounted bunker.
+		const Object *rider = obj;
+		while (const Object *carrier = rider->getContainedBy())
+		{
+			DisabledMaskType disabled = rider->getDisabledFlags();
+			disabled.set(DISABLED_HELD, FALSE);
+			if (disabled.any() || carrier->isEffectivelyDead() || !carrier->getContain() ||
+				!carrier->getContain()->isPassengerAllowedToFire(rider->getID()))
+			{
+				return FALSE;
+			}
+			rider = carrier;
+		}
+		if (!rider->isKindOf(KINDOF_VEHICLE) || rider->isDisabled())
+		{
+			return FALSE;
+		}
+	}
+	return TheGlobalData->m_smartAttackMove && obj->getControllingPlayer() &&
+		obj->getControllingPlayer()->isAutoAttackInRangeEnabled() && !obj->isEffectivelyDead() &&
+		!obj->testStatus(OBJECT_STATUS_IS_USING_ABILITY) && !isFireSuppressedByHoldFire() &&
+		!hasActiveBuildingCapture(obj) &&
+		!ConvertToHijackedVehicleCrateCollide::find(obj) &&
+		(!obj->testStatus(OBJECT_STATUS_STEALTHED) || canAutoAcquireWhileStealthed());
+}
+
+Bool AIUpdateInterface::canTrackVisibleTarget(Object *target) const
+{
+	const Object *obj = getObject();
+	if (!hasAutomaticCombat() || !target || target->isEffectivelyDead() || obj->getRelationship(target) != ENEMIES)
+	{
+		return FALSE;
+	}
+	PartitionFilterFreeOfFog visible(obj->getControllingPlayer()->getPlayerIndex());
+	PartitionFilterStealthedAndUndetected detected(obj, FALSE);
+	return static_cast<PartitionFilter &>(visible).allow(target) && static_cast<PartitionFilter &>(detected).allow(target) &&
+		ThePartitionManager->getDistanceSquared(obj, target, FROM_BOUNDINGSPHERE_2D) <= sqr(MAX(obj->getVisionRange(), obj->getShroudClearingRange()));
+}
+
+Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuringIdle, const Coord3D *attackMoveDestination, Bool targetAtCursor )
 {
 	Object *obj = getObject();
+
+	if (hasActiveBuildingCapture(obj))
+	{
+		return nullptr;
+	}
+
+	ConvertToHijackedVehicleCrateCollide *capture = ConvertToHijackedVehicleCrateCollide::find(obj);
+	if (capture && capture->isCapturing())
+	{
+		return nullptr;
+	}
+
+	const Bool autoCombat = hasAutomaticCombat();
+	if (m_moveAttackTargetID != INVALID_ID)
+	{
+		Object *retained = TheGameLogic->findObjectByID(m_moveAttackTargetID);
+		if (retained && canTrackVisibleTarget(retained) &&
+			obj->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, retained, CMD_FROM_AI) == ATTACKRESULT_POSSIBLE)
+		{
+			return retained;
+		}
+		if (!autoCombat)
+		{
+			return nullptr;
+		}
+	}
+
+	// Opportunistic scans must not replace the cursor-priority target during its approach.
+	if (!attackMoveDestination && TheGlobalData->m_smartAttackMove && getStateMachine()->isAttackMoveTargetingCursor())
+	{
+		return nullptr;
+	}
 
 	// if we're dead, we can't attack
 	if (obj->isEffectivelyDead())
@@ -5373,7 +5733,7 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 
 	if (calledDuringIdle)
 	{
-		if ((d->m_autoAcquireEnemiesWhenIdle & AAS_Idle) == 0)
+		if (!autoCombat && (d->m_autoAcquireEnemiesWhenIdle & AAS_Idle) == 0)
 		{
 			return nullptr;
 		}
@@ -5392,7 +5752,7 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	// and those are the ones we want to stop. Attack-move and pursue come through here with
 	// calledDuringIdle false and must keep working: acquiring on the move is what makes an attack-move
 	// unit stop for its target in the first place, so vetoing it there would mean never engaging at all.
-	if (calledDuringIdle && BitIsSet(d->m_autoAcquireEnemiesWhenIdle, AAS_Idle_Not_While_Moving))
+	if (!autoCombat && calledDuringIdle && BitIsSet(d->m_autoAcquireEnemiesWhenIdle, AAS_Idle_Not_While_Moving))
 	{
 		const Real NOT_WHILE_MOVING_EPSILON = 0.001f;
 		const PhysicsBehavior *physics = obj->getPhysics();
@@ -5425,7 +5785,7 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 
 	// Check if team auto targets same victim.
 	Object *teamVictim = nullptr;
-	if (calledByAI && obj->getTeam()->getPrototype()->getTemplateInfo()->m_attackCommonTarget)
+	if (!attackMoveDestination && calledByAI && obj->getTeam()->getPrototype()->getTemplateInfo()->m_attackCommonTarget)
 	{
 		teamVictim = obj->getTeam()->getTeamTargetObject();
 		if (teamVictim) {
@@ -5446,10 +5806,16 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	if (calledByAI)
 	{
 		// make sure it's time to check again.
+		if (autoCombat && m_nextMoodCheckTime > now + 3)
+		{
+			m_nextMoodCheckTime = now;
+		}
 		if (now < m_nextMoodCheckTime)
+		{
 			return nullptr;
+		}
 
-		Int checkRate = d->m_moodAttackCheckRate;
+		Int checkRate = autoCombat ? 3 : d->m_moodAttackCheckRate;
 		m_nextMoodCheckTime = now + checkRate;
 		if (m_randomlyOffsetMoodCheck)
 		{
@@ -5461,6 +5827,10 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 
 	// Use Guard Outer, which typically corresponds to the total range
 	Real rangeToFindWithin = TheAI->getAdjustedVisionRangeForObject(obj, AI_VISIONFACTOR_OWNERTYPE | AI_VISIONFACTOR_MOOD);
+	if (autoCombat)
+	{
+		rangeToFindWithin = MAX(rangeToFindWithin, obj->getLargestWeaponRange());
+	}
 
 	if (rangeToFindWithin <= 0.0f)
 		return nullptr;
@@ -5472,6 +5842,11 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 	if( container )
 	{
 		rangeToFindWithin += container->getGeometryInfo().getBoundingCircleRadius();
+	}
+
+	if (attackMoveDestination)
+	{
+		return TheAI->findAttackMoveTarget(obj, *attackMoveDestination, rangeToFindWithin, targetAtCursor);
 	}
 
 	UnsignedInt moodMatrixVal = getMoodMatrixValue();
@@ -5499,7 +5874,7 @@ Object* AIUpdateInterface::getNextMoodTarget( Bool calledByAI, Bool calledDuring
 		flags |= AI::IGNORE_INSIGNIFICANT_BUILDINGS;
 	}
 
-	if( d->m_autoAcquireEnemiesWhenIdle & AAS_Idle_Attack_Buildings )
+	if( autoCombat || (d->m_autoAcquireEnemiesWhenIdle & AAS_Idle_Attack_Buildings) )
 	{
 		flags |= AI::ATTACK_BUILDINGS;
 	}
@@ -5708,7 +6083,7 @@ void AIUpdateInterface::evaluateMoraleBonus( Bool inHorde, Bool allowNationalism
 
 // ------------------------------------------------------------------------------------------------
 // TheSuperHackers @info The classic Nationalism Bonus implementation.
-// Is not great, because Nationalism and Fanaticism bonuses are not disabled when leaving the horde.
+// In local play both upgrades require the group. The classic Fanaticism prerequisite still applies.
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::evaluateNationalismBonusClassic( Bool inHorde, Bool allowNationalism )
 {
@@ -5723,7 +6098,7 @@ void AIUpdateInterface::evaluateNationalismBonusClassic( Bool inHorde, Bool allo
 		us->clearWeaponBonusCondition( WEAPONBONUSCONDITION_HORDE );
 	}
 
-	if( allowNationalism && hasNationalism() )
+	if( inHorde && allowNationalism && hasNationalism() )
 	{
 		us->setWeaponBonusCondition( WEAPONBONUSCONDITION_NATIONALISM );
 
@@ -5739,6 +6114,7 @@ void AIUpdateInterface::evaluateNationalismBonusClassic( Bool inHorde, Bool allo
 	else
 	{
 		us->clearWeaponBonusCondition( WEAPONBONUSCONDITION_NATIONALISM );
+		us->clearWeaponBonusCondition( WEAPONBONUSCONDITION_FANATICISM );
 	}
 }
 
@@ -5990,6 +6366,9 @@ void AIUpdateInterface::crc( Xfer *x )
 	UpdateModule::crc( x );
 
 	xfer(x);
+#if RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE
+	x->xferObjectID(&m_productionFollowID);
+#endif
 
 	CRCGEN_LOG(("AIUpdateInterface::crc() end - %8.8X", ((XferCRC *)x)->getCRC()));
 
@@ -6008,15 +6387,17 @@ void AIUpdateInterface::crc( Xfer *x )
 	* 8: Added the queued shots (OCL Attack FireRegardlessOfOrders)
 	* 10: Added the order held while jammed
 	* 11: Added the attack placement (OCL Attack through SPECIAL_POWER_CONSTRUCT)
+	* 13: Added the enemy target retained through player movement.
 	*/
 // ------------------------------------------------------------------------------------------------
 void AIUpdateInterface::xfer( Xfer *xfer )
 {
   // version
 #if RETAIL_COMPATIBLE_CRC || RETAIL_COMPATIBLE_XFER_SAVE
-	const XferVersion currentVersion = 4;
+	// Local orders need their saved extension; the retail checksum layout is unchanged.
+	const XferVersion currentVersion = xfer->getXferMode() == XFER_CRC ? 4 : 18;
 #else
-	const XferVersion currentVersion = 12;
+	const XferVersion currentVersion = 18;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -6287,6 +6668,84 @@ void AIUpdateInterface::xfer( Xfer *xfer )
 	{
 		xfer->xferBool(&m_pathWasCapped);
 		xfer->xferUnsignedByte(&m_cappedLegs);
+	}
+
+	if (version >= 13)
+	{
+		xfer->xferObjectID(&m_moveAttackTargetID);
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_moveAttackTargetID = INVALID_ID;
+	}
+	if (version >= 14)
+	{
+		xfer->xferBool(&m_hasPlayerOrder);
+		xfer->xferUnsignedInt(&m_playerOrderFrame);
+		if (m_hasPlayerOrder)
+		{
+			m_activePlayerOrder.xfer(xfer, version >= 15);
+		}
+		UnsignedInt count = (UnsignedInt)m_playerOrders.size();
+		xfer->xferUnsignedInt(&count);
+		if (count > 64)
+		{
+			throw XFER_READ_ERROR;
+		}
+		if (xfer->getXferMode() == XFER_LOAD)
+		{
+			m_playerOrders.resize(count);
+		}
+		for (UnsignedInt i = 0; i < count; ++i)
+		{
+			m_playerOrders[i].xfer(xfer, version >= 15);
+		}
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		clearPlayerOrders();
+	}
+
+	if (version >= 16)
+	{
+		xfer->xferObjectID(&m_rallyDestinationID);
+		xfer->xferObjectID(&m_rallyCrateID);
+		xfer->xferInt(&m_rallyPhase);
+		xfer->xferUnsignedInt(&m_rallyDeadline);
+		xfer->xferUnsignedInt(&m_rallyPoll);
+		xfer->xferCoord3D(&m_rallyProgressPosition);
+		UnsignedInt count = (UnsignedInt)m_rallyVisited.size();
+		xfer->xferUnsignedInt(&count);
+		if (count > 16)
+		{
+			throw XFER_READ_ERROR;
+		}
+		m_rallyVisited.resize(count);
+		for (UnsignedInt i = 0; i < count; ++i)
+		{
+			xfer->xferObjectID(&m_rallyVisited[i]);
+		}
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		clearRallyRouting();
+	}
+
+	if (version >= 17)
+	{
+		xfer->xferBool(&m_playerStoppedFire);
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		m_playerStoppedFire = FALSE;
+	}
+	if (version >= 18)
+	{
+		xfer->xferObjectID(&m_productionFollowID);
+	}
+	else if (xfer->getXferMode() == XFER_LOAD)
+	{
+		clearProductionFollow();
 	}
 
 }

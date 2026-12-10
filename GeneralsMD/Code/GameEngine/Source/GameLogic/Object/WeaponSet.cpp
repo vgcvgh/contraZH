@@ -621,6 +621,14 @@ CanAttackResult WeaponSet::getAbleToAttackSpecificObject( AbleToAttackType attac
 			victim == source)
 		return ATTACKRESULT_NOT_POSSIBLE;
 
+	if (commandSource == CMD_FROM_AI && TheGlobalData->m_smartAttackMove &&
+		(attackType == ATTACK_NEW_TARGET || attackType == ATTACK_TUNNEL_NETWORK_GUARD) &&
+		victim->isNeutralTechStructure() && source->getRelationship(victim) == ENEMIES &&
+		source->getControllingPlayer() && source->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN)
+	{
+		return ATTACKRESULT_NOT_POSSIBLE;
+	}
+
 	Bool sameOwnerForceAttack = ((source->getControllingPlayer() == victim->getControllingPlayer()) && isForcedAttack(attackType));
 
 // ----- examine VICTIM to determine legality of attack
@@ -1024,7 +1032,7 @@ Bool WeaponSet::canSlotAttackGround( WeaponSlotType wslot, CommandSourceType cmd
 }
 
 //-------------------------------------------------------------------------------------------------
-Bool WeaponSet::chooseBestWeaponForTarget(const Object* obj, const Object* victim, WeaponChoiceCriteria criteria, CommandSourceType cmdSource)
+Bool WeaponSet::chooseBestWeaponForTarget(const Object* obj, const Object* victim, WeaponChoiceCriteria criteria, CommandSourceType cmdSource, UnsignedInt readyTurretSlots)
 {
 	/*
 		1) The first criteria is weapon fitness.  If the object has two weapons that can fire concurrently,
@@ -1084,6 +1092,12 @@ Bool WeaponSet::chooseBestWeaponForTarget(const Object* obj, const Object* victi
 		Weapon* weapon = m_weapons[i];
 		if (weapon == nullptr)
 			continue;
+
+		if (readyTurretSlots && (!(readyTurretSlots & (1u << i)) || weapon->getStatus() != READY_TO_FIRE ||
+			!weapon->isWithinAttackRange(obj, victim)))
+		{
+			continue;
+		}
 
 		// No bad wrong!  Being out of range does not mean this weapon can not affect the target!
 		// weapon out of range.
@@ -1195,7 +1209,7 @@ Bool WeaponSet::chooseBestWeaponForTarget(const Object* obj, const Object* victi
 		m_curWeapon = currentDecisionBackup;
 		found = TRUE;
 	}
-	else
+	else if (!readyTurretSlots)
 	{
 		// No weapon at all was found, so we go back to primary.
 		m_curWeapon = PRIMARY_WEAPON;

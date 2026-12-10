@@ -1221,11 +1221,19 @@ void Drawable::colorTint( const RGBColor* color )
 //-------------------------------------------------------------------------------------------------
 void Drawable::updateSelectionDecal( void )
 {
-	Bool wanted = TheGlobalData && TheGlobalData->m_selectionCircleEnabled && isSelected();
+	Bool wanted = TheGlobalData && (isSelected() ? TheGlobalData->m_selectionCircleEnabled :
+		m_rallyTargetHighlighted && TheGlobalData->m_smartAttackMove);
 
 	const Object *obj = getObject();
-	if( obj == nullptr || obj->isEffectivelyDead() || obj->isKindOf( KINDOF_IGNORED_IN_GUI ) )
+	if (obj == nullptr)
+	{
+		// Placement previews own this decal slot until they are destroyed.
+		return;
+	}
+	if( obj->isEffectivelyDead() || obj->getContainedBy() || obj->isKindOf( KINDOF_IGNORED_IN_GUI ) )
 		wanted = FALSE;
+
+	const Bool localRing = TheGlobalData && TheGlobalData->m_smartAttackMove;
 
 	Real radius = 0.0f;
 	if( wanted )

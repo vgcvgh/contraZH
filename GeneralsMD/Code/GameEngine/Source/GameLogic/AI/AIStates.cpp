@@ -25,9 +25,11 @@
 // AIStates.cpp
 // Implementation of AI behavior states
 // Author: Michael S. Booth, January 2002
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "GameLogic/Module/ConvertToHijackedVehicleCrateCollide.h"	// This must go first in EVERY cpp file in the GameEngine
 
 
+#include "GameLogic/RallyPath.h"
 #include "Common/ActionManager.h"
 #include "Common/AudioHandleSpecialValues.h"
 #include "Common/CRCDebug.h"
@@ -68,6 +70,7 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/JetAIUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
+#include "GameLogic/Module/SpawnBehavior.h"
 #include "GameLogic/Module/StealthUpdate.h"
 
 
@@ -822,6 +825,31 @@ void AIStateMachine::loadPostProcess()
 /**
  * Define a simple path
  */
+void AIStateMachine::setAttackMoveCursorTarget( const Coord3D *position )
+{
+	AIAttackMoveToState *state = static_cast<AIAttackMoveToState *>(internalGetState(AI_ATTACK_MOVE_TO));
+	if (state)
+	{
+		state->setCursorTarget(position);
+	}
+}
+
+Bool AIStateMachine::isAttackMoveTargetingCursor()
+{
+	if (getCurrentStateID() != AI_ATTACK_MOVE_TO)
+	{
+		return false;
+	}
+	AIAttackMoveToState *state = static_cast<AIAttackMoveToState *>(internalGetState(AI_ATTACK_MOVE_TO));
+	return state && state->isTargetingCursor();
+}
+
+AIAttackMoveToState *AIStateMachine::getAttackMoveState()
+{
+	return getCurrentStateID() == AI_ATTACK_MOVE_TO ?
+		static_cast<AIAttackMoveToState *>(internalGetState(AI_ATTACK_MOVE_TO)) : nullptr;
+}
+
 void AIStateMachine::setGoalPath( std::vector<Coord3D>* path )
 {
 	MOVE_TO(m_goalPath) = std::move(*path);
@@ -2044,7 +2072,7 @@ StateReturnType AIInternalMoveToState::update()
 			computePath();
 			return STATE_CONTINUE;
 		}
-		if (getAdjustsDestination())
+		if (getAdjustsDestination() && !ai->hasMovementContinuation())
 		{
 			ai->setLocomotorGoalNone();
 		}
@@ -2115,6 +2143,7 @@ AIAttackMoveStateMachine::AIAttackMoveStateMachine(Object *owner, AsciiString na
 	defineState( AI_IDLE, newInstance(AIIdleState)( this, AIIdleState::DO_NOT_LOOK_FOR_TARGETS ), AI_IDLE, AI_IDLE );
 	defineState( AI_PICK_UP_CRATE, newInstance(AIPickUpCrateState)( this ), AI_IDLE, AI_IDLE );
 	defineState( AI_ATTACK_OBJECT,	newInstance(AIAttackState)(this, false, true, false, nullptr ), AI_IDLE, AI_IDLE);
+	defineState( AI_MOVE_TO, newInstance(AIMoveToState)(this), AI_IDLE, AI_IDLE );
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -3655,14 +3684,133 @@ AIAttackMoveToState::AIAttackMoveToState( StateMachine *machine ) : AIMoveToStat
 	m_isMoveTo = false;
 	m_frameToSleepUntil = 0;
 	m_retryCount = ATTACK_RETRY_COUNT;
+	m_commandSrc = CMD_FROM_AI;
+	m_nextSmartTargetCheckFrame = 0;
+	m_targetAtCursor = false;
+	m_cursorTarget.zero();
+	clearCohort();
 	m_attackMoveMachine = newInstance(AIAttackMoveStateMachine)(getMachineOwner(), "AIAttackMoveMachine");
 	m_attackMoveMachine->initDefaultState();
 }
 
 //----------------------------------------------------------------------------------------------------------
+void AIAttackMoveToState::setCursorTarget( const Coord3D *position )
+{
+	m_targetAtCursor = position != nullptr;
+	if (position)
+	{
+		m_cursorTarget = *position;
+	}
+	else
+	{
+		m_cursorTarget.zero();
+	}
+}
+
 AIAttackMoveToState::~AIAttackMoveToState()
 {
 	deleteInstance(m_attackMoveMachine);
+}
+
+void AIAttackMoveToState::clearCohort()
+{
+	m_cohortID = 0;
+	m_cohortFrame = 0;
+	m_cohortDestination.zero();
+	m_nextCohortCheckFrame = 0;
+	m_cohortHolding = false;
+	m_cohortRearPosition.zero();
+}
+
+void AIAttackMoveToState::setCohort( UnsignedInt groupID, UnsignedInt frame, const Coord3D &destination )
+{
+	m_cohortID = groupID;
+	m_cohortFrame = frame;
+	m_cohortDestination = destination;
+}
+
+Bool AIAttackMoveToState::findCohortRearPosition( Coord3D &position )
+{
+	Object *owner = getMachineOwner();
+	AIUpdateInterface *ai = owner->getAI();
+	if (!m_cohortID || !owner->isMobile() || owner->isContained() || owner->isDisabled() || ai->getJetAIUpdate())
+	{
+		return false;
+	}
+	PartitionFilterSamePlayer filterPlayer(owner->getControllingPlayer());
+	PartitionFilterSameMapStatus filterMap(owner);
+	PartitionFilter *filters[] = { &filterPlayer, &filterMap, nullptr };
+	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(owner, 220.0f, FROM_CENTER_2D, filters);
+	MemoryPoolObjectHolder holder(iter);
+	Object *anchor = nullptr;
+	Object *anchorTarget = nullptr;
+	Real bestDistance = 0.0f;
+	for (Object *peer = iter->first(); peer; peer = iter->next())
+	{
+		AIUpdateInterface *peerAI = peer->getAI();
+		if (peer == owner || !peerAI || !peer->isMobile() || peer->isEffectivelyDead() ||
+			peer->isContained() || peer->isDisabled() || peerAI->getJetAIUpdate())
+		{
+			continue;
+		}
+		AIAttackMoveToState *state = peerAI->getAttackMoveState();
+		if (!state || state->m_cohortID != m_cohortID || state->m_cohortFrame != m_cohortFrame ||
+			state->m_cohortDestination.x != m_cohortDestination.x || state->m_cohortDestination.y != m_cohortDestination.y ||
+			state->m_attackMoveMachine->getCurrentStateID() != AI_ATTACK_OBJECT || peerAI->isMoving())
+		{
+			continue;
+		}
+		Object *target = state->m_attackMoveMachine->getGoalObject();
+		if (!target || target->isEffectivelyDead() ||
+			peer->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, target, CMD_FROM_AI) != ATTACKRESULT_POSSIBLE ||
+			ThePartitionManager->getDistanceSquared(peer, target, FROM_BOUNDINGSPHERE_2D) > sqr(320.0f))
+		{
+			continue;
+		}
+		// A short-range attacker must still approach a target it can damage.
+		CanAttackResult ability = owner->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, target, CMD_FROM_AI);
+		if (ability == ATTACKRESULT_POSSIBLE || ability == ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+		{
+			return false;
+		}
+		Real distance = ThePartitionManager->getDistanceSquared(owner, peer, FROM_CENTER_2D);
+		if (!anchor || distance < bestDistance || (distance == bestDistance && peer->getID() < anchor->getID()))
+		{
+			anchor = peer;
+			anchorTarget = target;
+			bestDistance = distance;
+		}
+	}
+	if (!anchor)
+	{
+		return false;
+	}
+	Coord3D direction = *anchorTarget->getPosition();
+	direction.sub(*anchor->getPosition());
+	direction.z = 0.0f;
+	Real length = WWMath::Sqrt(sqr(direction.x) + sqr(direction.y));
+	if (length < 1.0f)
+	{
+		return false;
+	}
+	direction.x /= length;
+	direction.y /= length;
+	Real dx = owner->getPosition()->x - anchor->getPosition()->x;
+	Real dy = owner->getPosition()->y - anchor->getPosition()->y;
+	Real forward = dx * direction.x + dy * direction.y;
+	Real rearDistance = anchor->getGeometryInfo().getBoundingCircleRadius() +
+		owner->getGeometryInfo().getBoundingCircleRadius() + 30.0f;
+	if (forward < -rearDistance - 35.0f)
+	{
+		return false;
+	}
+	// Preserve lateral separation instead of sending every supporter into one cell.
+	Real lateral = max(-90.0f, min(90.0f, -dx * direction.y + dy * direction.x));
+	position = *anchor->getPosition();
+	position.x -= direction.x * rearDistance + direction.y * lateral;
+	position.y += direction.x * lateral - direction.y * rearDistance;
+	position.z = TheTerrainLogic->getGroundHeight(position.x, position.y);
+	return true;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3678,7 +3826,7 @@ void AIAttackMoveToState::crc( Xfer *xfer )
 void AIAttackMoveToState::xfer( Xfer *xfer )
 {
   // version
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 6;
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
 
@@ -3690,6 +3838,42 @@ void AIAttackMoveToState::xfer( Xfer *xfer )
 		xfer->xferInt(&m_retryCount);
 	}
 	xfer->xferSnapshot(m_attackMoveMachine);
+	if (version >= 3)
+	{
+		Int commandSource = m_commandSrc;
+		xfer->xferInt(&commandSource);
+		m_commandSrc = (CommandSourceType)commandSource;
+	}
+	if (version >= 4)
+	{
+		xfer->xferUnsignedInt(&m_nextSmartTargetCheckFrame);
+	}
+	else
+	{
+		m_nextSmartTargetCheckFrame = 0;
+	}
+	if (version >= 5)
+	{
+		xfer->xferBool(&m_targetAtCursor);
+		xfer->xferCoord3D(&m_cursorTarget);
+	}
+	else
+	{
+		setCursorTarget(nullptr);
+	}
+	if (version >= 6)
+	{
+		xfer->xferUnsignedInt(&m_cohortID);
+		xfer->xferUnsignedInt(&m_cohortFrame);
+		xfer->xferCoord3D(&m_cohortDestination);
+		xfer->xferUnsignedInt(&m_nextCohortCheckFrame);
+		xfer->xferBool(&m_cohortHolding);
+		xfer->xferCoord3D(&m_cohortRearPosition);
+	}
+	else
+	{
+		clearCohort();
+	}
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -3712,15 +3896,87 @@ AsciiString AIAttackMoveToState::getName(  ) const
 #endif
 
 //----------------------------------------------------------------------------------------------------------
+static void orderAttackMoveWeapons( Object *owner, Object *victim, CommandSourceType commandSrc )
+{
+	AIUpdateInterface *ai = owner->getAI();
+	if (ai)
+	{
+		ai->orderFiringPassengers(victim, commandSrc, TRUE);
+	}
+	SpawnBehaviorInterface *spawn = owner->getSpawnBehaviorInterface();
+	if (spawn && !spawn->doSlavesHaveFreedom())
+	{
+		if (victim)
+		{
+			spawn->orderSlavesToAttackTarget(victim, NO_MAX_SHOTS_LIMIT, commandSrc);
+		}
+		else
+		{
+			spawn->orderSlavesToGoIdle(commandSrc);
+		}
+	}
+}
+
+//----------------------------------------------------------------------------------------------------------
+void AIAttackMoveToState::startAttack( Object *victim )
+{
+	m_cohortHolding = false;
+	m_attackMoveMachine->setState(AI_IDLE);
+	AIUpdateInterface *ai = getMachineOwner()->getAI();
+	const Bool smartAttack = TheGlobalData->m_smartAttackMove && (m_commandSrc == CMD_FROM_PLAYER || m_targetAtCursor);
+	ai->friend_endingMove();
+	if (smartAttack)
+	{
+		ai->friend_setLastCommandSource(m_commandSrc);
+	}
+	m_attackMoveMachine->setGoalObject(victim);
+	m_attackMoveMachine->setState(AI_ATTACK_OBJECT);
+	if (smartAttack)
+	{
+		orderAttackMoveWeapons(getMachineOwner(), victim, m_commandSrc);
+	}
+	if (!smartAttack)
+	{
+		ai->friend_setLastCommandSource(CMD_FROM_AI);
+	}
+}
+
+//----------------------------------------------------------------------------------------------------------
 StateReturnType AIAttackMoveToState::onEnter()
 {
+	clearCohort();
 	Object *owner = getMachineOwner();
 	AIUpdateInterface *ai = owner->getAI();
 	m_attackMoveMachine->clear();
 	m_attackMoveMachine->setState( AI_IDLE );
 	m_commandSrc = ai->getLastCommandSource();
+	m_nextSmartTargetCheckFrame = 0;
+	if (TheGlobalData->m_smartAttackMove && (m_commandSrc == CMD_FROM_PLAYER || m_targetAtCursor))
+	{
+		ai->setNextMoodCheckTime(TheGameLogic->getFrame());
+	}
 	m_retryCount = ATTACK_RETRY_COUNT;
 	m_frameToSleepUntil = 0;
+	if (TheGlobalData->m_smartAttackMove && (m_commandSrc == CMD_FROM_PLAYER || m_targetAtCursor))
+	{
+		m_goalPosition = *getMachineGoalPosition();
+		if (m_targetAtCursor)
+		{
+			orderAttackMoveWeapons(owner, nullptr, m_commandSrc);
+		}
+		// Choose the attack path before requesting a movement path to the same destination.
+		Object *victim = ai->getNextMoodTarget(false, false,
+			m_targetAtCursor ? &m_cursorTarget : &m_goalPosition, m_targetAtCursor);
+		if (victim)
+		{
+			startAttack(victim);
+			return STATE_CONTINUE;
+		}
+		if (!owner->isMobile())
+		{
+			return STATE_CONTINUE;
+		}
+	}
 
 	return AIMoveToState::onEnter();
 }
@@ -3728,6 +3984,7 @@ StateReturnType AIAttackMoveToState::onEnter()
 //----------------------------------------------------------------------------------------------------------
 void AIAttackMoveToState::onExit( StateExitType status )
 {
+	clearCohort();
 	m_attackMoveMachine->setState(AI_IDLE);
 	AIMoveToState::onExit(status);
 }
@@ -3739,6 +3996,7 @@ StateReturnType AIAttackMoveToState::update()
 	Object *owner = getMachineOwner();
 	AIUpdateInterface *ai = owner->getAI();
 
+	const Bool smartAttack = TheGlobalData->m_smartAttackMove && (m_commandSrc == CMD_FROM_PLAYER || m_targetAtCursor);
 	Bool forceRetargetThisFrame = false;
 	Bool shouldRepathThisFrame = false;
 
@@ -3749,7 +4007,20 @@ StateReturnType AIAttackMoveToState::update()
 		return STATE_SUCCESS;
 	}
 
-	if (!m_attackMoveMachine->isInIdleState())
+	Object *current = m_attackMoveMachine->getGoalObject();
+	if (smartAttack && owner->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN &&
+		m_attackMoveMachine->getCurrentStateID() == AI_ATTACK_OBJECT && current && current->isNeutralTechStructure() &&
+		TheGameLogic->getFrame() >= m_nextSmartTargetCheckFrame)
+	{
+		m_nextSmartTargetCheckFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_SECOND / 5;
+		Object *priority = ai->getNextMoodTarget(false, false, m_targetAtCursor ? &m_cursorTarget : &m_goalPosition, m_targetAtCursor);
+		if (priority && !priority->isNeutralTechStructure())
+		{
+			startAttack(priority);
+			return STATE_CONTINUE;
+		}
+	}
+	if (!m_attackMoveMachine->isInIdleState() && !m_cohortHolding)
 	{
 		ai->setLocomotorGoalNone();
 		owner->clearModelConditionState(MODELCONDITION_MOVING);
@@ -3765,29 +4036,96 @@ StateReturnType AIAttackMoveToState::update()
 		}
 	}
 
-	if (m_attackMoveMachine->isInIdleState())
+	if (m_attackMoveMachine->isInIdleState() || m_cohortHolding)
 	{
 
 		// Check to see if we have created a crate we need to pick up.
 		Object* crate = ai->checkForCrateToPickup();
-		if (crate)
+		if (crate && !m_cohortHolding)
 		{
 			m_attackMoveMachine->setGoalObject(crate);
 			m_attackMoveMachine->setState( AI_PICK_UP_CRATE );
 			return STATE_CONTINUE;
 		}
 
-		Object* nextObjectToAttack;
-		nextObjectToAttack = ai->getNextMoodTarget( !forceRetargetThisFrame, false );
+		Object* nextObjectToAttack = nullptr;
+		if (smartAttack)
+		{
+			// Turret scans share the mood timer; attack move needs its own cadence.
+			if (forceRetargetThisFrame || TheGameLogic->getFrame() >= m_nextSmartTargetCheckFrame)
+			{
+				nextObjectToAttack = ai->getNextMoodTarget(false, false,
+					m_targetAtCursor ? &m_cursorTarget : &m_goalPosition, m_targetAtCursor);
+				m_nextSmartTargetCheckFrame = TheGameLogic->getFrame() + LOGICFRAMES_PER_SECOND / 5;
+			}
+		}
+		else
+		{
+			nextObjectToAttack = ai->getNextMoodTarget(!forceRetargetThisFrame, false);
+		}
 		if (nextObjectToAttack != nullptr)
 		{
-			ai->friend_endingMove();
-			m_attackMoveMachine->setGoalObject(nextObjectToAttack);
-			m_attackMoveMachine->setState( AI_ATTACK_OBJECT );
+			startAttack(nextObjectToAttack);
 			shouldRepathThisFrame = false;	// we're about to drop out of this function, but this is semantic emphasis.
-			// Note that we picked up this command from the ai.
-			ai->friend_setLastCommandSource(CMD_FROM_AI);
 			// we don't want an update to take place 'till next frame.
+			return STATE_CONTINUE;
+		}
+	}
+
+	if (smartAttack && !owner->isMobile())
+	{
+		return STATE_SUCCESS;
+	}
+
+	if (smartAttack && m_cohortID)
+	{
+		const UnsignedInt now = TheGameLogic->getFrame();
+		if (forceRetargetThisFrame || now >= m_nextCohortCheckFrame)
+		{
+			m_nextCohortCheckFrame = now + LOGICFRAMES_PER_SECOND / 5;
+			Coord3D rearPosition;
+			if (findCohortRearPosition(rearPosition))
+			{
+				const Bool newlyHolding = !m_cohortHolding;
+				const Bool changedPosition = sqr(rearPosition.x - m_cohortRearPosition.x) +
+					sqr(rearPosition.y - m_cohortRearPosition.y) > sqr(25.0f);
+				m_cohortHolding = true;
+				m_frameToSleepUntil = 0;
+				if (newlyHolding || changedPosition)
+				{
+					m_attackMoveMachine->setState(AI_IDLE);
+					ai->friend_endingMove();
+					m_cohortRearPosition = rearPosition;
+					const Real distance = sqr(owner->getPosition()->x - rearPosition.x) +
+						sqr(owner->getPosition()->y - rearPosition.y);
+					if (distance > sqr(18.0f))
+					{
+						m_attackMoveMachine->setGoalObject(nullptr);
+						m_attackMoveMachine->setGoalPosition(&rearPosition);
+						m_attackMoveMachine->setState(AI_MOVE_TO);
+					}
+				}
+			}
+			else if (m_cohortHolding)
+			{
+				m_cohortHolding = false;
+				m_attackMoveMachine->setState(AI_IDLE);
+				m_frameToSleepUntil = 0;
+				m_retryCount = ATTACK_RETRY_COUNT;
+				shouldRepathThisFrame = true;
+			}
+		}
+		if (m_cohortHolding)
+		{
+			if (!m_attackMoveMachine->isInIdleState())
+			{
+				m_attackMoveMachine->updateStateMachine();
+			}
+			else
+			{
+				ai->setLocomotorGoalNone();
+				owner->clearModelConditionState(MODELCONDITION_MOVING);
+			}
 			return STATE_CONTINUE;
 		}
 	}
@@ -5633,6 +5971,10 @@ StateReturnType AIAttackFireWeaponState::update()
 	}
 
 	const AIUpdateInterface* ai = obj->getAI();
+	if (ai->mustHoldStillToFire() && ai->isMoving())
+	{
+		return STATE_FAILURE;
+	}
 	const CommandSourceType cmdSource = ai->getLastCommandSource();
 	const Bool fireAllAtGround = !m_att->isAttackingObject() && ai->forceFiresAllWeapons() && !obj->isCurWeaponLocked();
 	if (fireAllAtGround && !m_att->ownsWeaponSlot(wslot))
@@ -5678,6 +6020,7 @@ StateReturnType AIAttackFireWeaponState::update()
 		// that lookl like the //LINKED TURRETS// block, below
 
 
+		Object *victimBeforeShot = obj->getAI()->getCurrentVictim();
 		obj->fireCurrentWeapon(victim);
 
 		//Kris: October 21, 2003 - Patch 1.01
@@ -5686,7 +6029,8 @@ StateReturnType AIAttackFireWeaponState::update()
 		//to transfer attackers (AIUpdateInterface::transferAttack), it is unable to modify our current victim in our attack state
 		//machine. When we move immediately to the aim state in the same frame as the transfer (after this call in fact), the victim
 		//was still pointing to the building and not the hole we transferred to. This code fixes that.
-		if (victim != obj->getAI()->getCurrentVictim())
+		if (victim != obj->getAI()->getCurrentVictim() &&
+				(!TheGlobalData->m_smartAttackMove || victimBeforeShot != obj->getAI()->getCurrentVictim()))
 		{
 			getMachine()->setGoalObject(obj->getAI()->getCurrentVictim());
 		}
@@ -6724,6 +7068,16 @@ StateReturnType AIEnterState::onEnter()
 			return STATE_FAILURE;
 
 		m_goalPosition = goal->getEnterPosition(obj->getID());
+		if (RallyPath::hasSideEntries(goal) && obj->getAI()->isDoingGroundMovement())
+		{
+			Coord3D approach;
+			std::vector<Coord3D> route;
+			if (!RallyPath::tunnelEntry(goal, *obj->getPosition(),
+				RallyPath::unitDiameter(obj->getGeometryInfo().getBoundingCircleRadius()), m_goalPosition, approach, route, TRUE))
+			{
+				return STATE_FAILURE;
+			}
+		}
 
 		ContainModuleInterface* contain = goal->getContain();
 		if (contain)
@@ -6810,9 +7164,15 @@ StateReturnType AIEnterState::update()
 			return STATE_FAILURE;
 		}
 
-		m_goalPosition = goal->getEnterPosition(obj->getID());
+		const Bool sideEntry = RallyPath::hasSideEntries(goal) && obj->getAI()->isDoingGroundMovement();
+		if (sideEntry)
+		{
+			// Boarding ends movement at contact, so the unit need not brake at the door.
+			obj->getAI()->setPathExtraDistance(4.0f * PATHFIND_CELL_SIZE_F);
+		}
+		const Coord3D entry = sideEntry ? m_goalPosition : goal->getEnterPosition(obj->getID());
 		obj->getAI()->friend_setGoalObject(goal);
-		m_goalPosition = goal->getEnterPosition(obj->getID());// setGoalObject will override the goal position
+		m_goalPosition = entry;
 		if (!TheActionManager->canEnterObject(obj, goal, obj->getAI()->getLastCommandSource(), CHECK_CAPACITY))
 		{
 			/*
@@ -6866,6 +7226,17 @@ StateReturnType AIEnterState::update()
 		code = STATE_CONTINUE;
 	}
 
+	ConvertToHijackedVehicleCrateCollide *hijacker = ConvertToHijackedVehicleCrateCollide::find(obj);
+	if (hijacker && obj->getRelationship(goal) == ENEMIES && code == STATE_SUCCESS)
+	{
+		if (hijacker->wouldLikeToCollideWith(goal))
+		{
+			hijacker->onCollide(goal, nullptr, nullptr);
+			return STATE_SUCCESS;
+		}
+		return STATE_CONTINUE;
+	}
+
 	if (code == STATE_SUCCESS)
 	{
 		// Make sure we entered the container.
@@ -6883,6 +7254,12 @@ StateReturnType AIEnterState::update()
 					radius = goal->getGeometryInfo().getMajorRadius();
 				}
 				Bool closeEnough = dx*dx+dy*dy < sqr(radius);
+				if (RallyPath::hasSideEntries(goal) && obj->getAI()->isDoingGroundMovement())
+				{
+					dx = obj->getPosition()->x - m_goalPosition.x;
+					dy = obj->getPosition()->y - m_goalPosition.y;
+					closeEnough = dx*dx + dy*dy < sqr(PATHFIND_CELL_SIZE_F * 2.0f);
+				}
 				if (closeEnough) {
 					// Grab the container and force ourselves into it.
 					// This case is primarily to handle transports on the map border for scripted setup.

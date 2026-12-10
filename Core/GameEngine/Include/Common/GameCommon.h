@@ -258,6 +258,9 @@ enum AbleToAttackType CPP_11(: Int)
 		can we attack if this is a new target?
 	*/
 	ATTACK_NEW_TARGET = (0),
+#ifdef RTS_ZEROHOUR
+	ATTACK_MOVE_CANDIDATE = 0x08,
+#endif
 
 	/**
 		can we attack if this is a new target, via force-fire?

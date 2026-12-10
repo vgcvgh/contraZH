@@ -2657,10 +2657,67 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 		return GameMessage::MSG_INVALID;
 	}
 
+#ifdef RTS_ZEROHOUR
+	if (TheInGameUI->isInAttackMoveToMode() && pos)
+	{
+		if (type == DO_COMMAND || type == EVALUATE_ONLY)
+		{
+			return issueMoveToLocationCommand(pos, drawableInWay, type);
+		}
+		GameMessage *hint = TheMessageStream->appendMessage(GameMessage::MSG_DO_ATTACKMOVETO_HINT);
+		hint->appendLocationArgument(*pos);
+		return GameMessage::MSG_DO_ATTACKMOVETO_HINT;
+	}
+#endif
+
+#ifdef RTS_ZEROHOUR
+	if (TheGlobalData->m_smartAttackMove && obj && obj->isKindOf(KINDOF_STRUCTURE) &&
+		!command && !TheInGameUI->isInForceAttackMode() && !TheInGameUI->isInForceMoveToMode() &&
+		!BitIsSet(modifiers, KEY_STATE_ALT))
+	{
+		GameMessage::Type capture = GameMessage::MSG_INVALID;
+		const DrawableList *selection = TheInGameUI->getAllSelectedLocalDrawables();
+		for (DrawableListCIt it = selection->begin(); it != selection->end(); ++it)
+		{
+			Object *source = (*it)->getObject();
+			const SpecialAbilityUpdate *active = source->findSpecialAbilityUpdate(SPECIAL_INFANTRY_CAPTURE_BUILDING);
+			if (!active || !active->isActive())
+			{
+				active = source->findSpecialAbilityUpdate(SPECIAL_BLACKLOTUS_CAPTURE_BUILDING);
+			}
+			if (!active || !active->isActive())
+			{
+				continue;
+			}
+			const CommandSet *set = TheControlBar->findCommandSet(source->getCommandSetString());
+			for (Int i = 0; set && i < MAX_COMMANDS_PER_SET; ++i)
+			{
+				const CommandButton *button = set->getCommandButton(i);
+				if (LocalCapture::valid(button, source, obj))
+				{
+					if (type == DO_HINT)
+					{
+						GameMessage *hint = TheMessageStream->appendMessage(GameMessage::MSG_CAPTUREBUILDING_HINT);
+						hint->appendObjectIDArgument(obj->getID());
+						return GameMessage::MSG_CAPTUREBUILDING_HINT;
+					}
+					capture = issueSpecialPowerCommand(button, type, draw, pos, source);
+					break;
+				}
+			}
+		}
+		if (capture != GameMessage::MSG_INVALID)
+		{
+			return capture;
+		}
+	}
+#endif
+
 	// TheSuperHackers @feature Smart Garrison: holding ALT while hovering a transport the selection
 	// can enter overrides waypoint mode and distributes the units across the target plus nearby
 	// transports.
 	if( draw && obj && BitIsSet( modifiers, KEY_STATE_ALT )
+			&& !TheGlobalData->m_smartAttackMove
 			&& TheInGameUI->canSelectedObjectsDoAction( InGameUI::ACTIONTYPE_ENTER_OBJECT, obj, InGameUI::SELECTION_ANY, true ) )
 	{
 		if( type == DO_COMMAND || type == EVALUATE_ONLY )

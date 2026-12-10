@@ -3616,9 +3616,127 @@ void InGameUI::createAttackHint( const GameMessage *msg )
 //-------------------------------------------------------------------------------------------------
 /** A force attack command has occurred, start graphical "hint". */
 //-------------------------------------------------------------------------------------------------
+static Bool isOffensiveAbility(const CommandButton *command)
+{
+	if (!command || isGuardCommand(command))
+	{
+		return FALSE;
+	}
+	const RadiusCursorType cursor = command->getRadiusCursorType();
+	return command->getCommandType() == GUI_COMMAND_FIRE_WEAPON ||
+		(command->getOptions() & NEED_TARGET_ENEMY_OBJECT) ||
+		cursor == RADIUSCURSOR_OFFENSIVE_SPECIALPOWER || cursor == RADIUSCURSOR_ARTILLERYBARRAGE ||
+		cursor == RADIUSCURSOR_A10STRIKE || cursor == RADIUSCURSOR_SPECTREGUNSHIP ||
+		cursor == RADIUSCURSOR_NUCLEARMISSILE || cursor == RADIUSCURSOR_SCUDSTORM ||
+		cursor == RADIUSCURSOR_CARPETBOMB || cursor == RADIUSCURSOR_NAPALMSTRIKE ||
+		cursor == RADIUSCURSOR_DAISYCUTTER || cursor == RADIUSCURSOR_EMPPULSE ||
+		cursor == RADIUSCURSOR_ANTHRAXBOMB || cursor == RADIUSCURSOR_PARTICLECANNON ||
+		cursor == RADIUSCURSOR_HELIX_NAPALM_BOMB || cursor == RADIUSCURSOR_SUPERWEAPON_SCATTER_AREA ||
+		cursor == RADIUSCURSOR_ATTACK_DAMAGE_AREA || cursor == RADIUSCURSOR_ATTACK_SCATTER_AREA ||
+		cursor == RADIUSCURSOR_ATTACK_CONTINUE_AREA || cursor == RADIUSCURSOR_ATTACK_DAMAGE_AREA2 ||
+		cursor == RADIUSCURSOR_ATTACK_DAMAGE_AREA3 || cursor == RADIUSCURSOR_ATTACK_DAMAGE_AREA4 ||
+		cursor == RADIUSCURSOR_IONCANNON || cursor == RADIUSCURSOR_CLUSTERMISSILE ||
+		cursor == RADIUSCURSOR_SUNSTORM || cursor == RADIUSCURSOR_METEORSTRIKE ||
+		cursor == RADIUSCURSOR_PUNISHER || cursor == RADIUSCURSOR_CHEMICALMISSILE ||
+		cursor == RADIUSCURSOR_CARPETBOMB_USA || cursor == RADIUSCURSOR_MOAB ||
+		cursor == RADIUSCURSOR_SUPERSONICSTRIKE || cursor == RADIUSCURSOR_COASTALBARRAGE ||
+		cursor == RADIUSCURSOR_IONSTRIKE || cursor == RADIUSCURSOR_CRYOBOMB ||
+		cursor == RADIUSCURSOR_ORBITALSTRIKE || cursor == RADIUSCURSOR_LASERSTRIKE ||
+		cursor == RADIUSCURSOR_ANTIMATTERBOMB || cursor == RADIUSCURSOR_SUBORBITALSTRIKE ||
+		cursor == RADIUSCURSOR_AIRSTRIKE_NUKE || cursor == RADIUSCURSOR_ICBM_NUKE ||
+		cursor == RADIUSCURSOR_CARPETBOMB_NUKE || cursor == RADIUSCURSOR_ARTILLERYBARRAGE_NUKE ||
+		cursor == RADIUSCURSOR_CARPETBOMB_NAPALM || cursor == RADIUSCURSOR_DRAGONSTAR ||
+		cursor == RADIUSCURSOR_EARTHSHAKER || cursor == RADIUSCURSOR_MORTARBARRAGE ||
+		cursor == RADIUSCURSOR_NAPALMBOMB || cursor == RADIUSCURSOR_ROCKETBARRAGE ||
+		cursor == RADIUSCURSOR_CARPETBOMB_CLUSTER || cursor == RADIUSCURSOR_SUICIDEPLANE ||
+		cursor == RADIUSCURSOR_ARTILLERYBARRAGE_GLA || cursor == RADIUSCURSOR_CHEMTRAILS ||
+		cursor == RADIUSCURSOR_AIRSTRIKE_GLA || cursor == RADIUSCURSOR_CHEMICALBOMB ||
+		cursor == RADIUSCURSOR_TOXINDROP || cursor == RADIUSCURSOR_NEUTRON_BOMB ||
+		cursor == RADIUSCURSOR_RIFT_GENERATOR;
+}
+
+static Mouse::MouseCursor getCommandTargetCursor(const CommandButton *command, const AsciiString &name, Bool valid)
+{
+	if (valid && isGuardCommand(command))
+	{
+		return Mouse::GUARD_LOCAL;
+	}
+	if (valid && LocalCapture::isCapture(command))
+	{
+		return Mouse::CAPTUREBUILDING;
+	}
+
+	const Int index = TheMouse->getCursorIndex(name);
+	if (index != Mouse::INVALID_MOUSE_CURSOR)
+	{
+		return (Mouse::MouseCursor)index;
+	}
+	return valid && isOffensiveAbility(command) ? Mouse::ATTACKMOVETO : Mouse::CROSS;
+}
+
+void InGameUI::createAbilityHint(const CommandButton *command, const Coord3D *position, Drawable *target)
+{
+	if (!command || !position || !isGameplayOverlayVisible())
+	{
+		return;
+	}
+	const Bool capture = LocalCapture::isCapture(command);
+	if (!capture && !isOffensiveAbility(command))
+	{
+		return;
+	}
+	clearGroundClickHints();
+	MoveHintStruct &hint = m_moveHint[m_nextMoveHint];
+	hint.frame = __max(1u, TheGameClient->getFrame());
+	hint.pos = *position;
+	hint.attackMove = !capture;
+	hint.guard = FALSE;
+	hint.capture = capture;
+	hint.smartAttackMove = FALSE;
+	m_nextMoveHint = (m_nextMoveHint + 1) % MAX_MOVE_HINTS;
+	if (target && !capture)
+	{
+		highlightAttackBuilding(target, 12);
+	}
+}
+
 void InGameUI::createForceAttackHint( const GameMessage *msg )
 {
-
+	if (!msg || msg->getArgumentCount() == 0)
+	{
+		return;
+	}
+	Coord3D position;
+	if (msg->getType() == GameMessage::MSG_DO_FORCE_ATTACK_GROUND &&
+		msg->getArgumentDataType(0) == ARGUMENTDATATYPE_LOCATION)
+	{
+		position = msg->getArgument(0)->location;
+	}
+	else if (msg->getType() == GameMessage::MSG_DO_FORCE_ATTACK_OBJECT &&
+		msg->getArgumentDataType(0) == ARGUMENTDATATYPE_OBJECTID)
+	{
+		Object *target = TheGameLogic->findObjectByID(msg->getArgument(0)->objectID);
+		Player *player = ThePlayerList->getLocalPlayer();
+		if (!target || !player || target->getShroudedStatus(player->getPlayerIndex()) != OBJECTSHROUD_CLEAR)
+		{
+			return;
+		}
+		position = *target->getPosition();
+		highlightAttackBuilding(target->getDrawable(), 12);
+	}
+	else
+	{
+		return;
+	}
+	clearGroundClickHints();
+	MoveHintStruct &hint = m_moveHint[m_nextMoveHint];
+	hint.frame = TheGameClient->getFrame();
+	hint.pos = position;
+	hint.attackMove = true;
+	hint.guard = false;
+	hint.capture = false;
+	hint.smartAttackMove = false;
+	m_nextMoveHint = (m_nextMoveHint + 1) % MAX_MOVE_HINTS;
 }
 
 //-------------------------------------------------------------------------------------------------

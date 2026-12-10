@@ -56,11 +56,13 @@
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/SpawnBehavior.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
+#include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/SpecialPowerUpdateModule.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/AIStateMachine.h"
 
 
 /**
@@ -2481,8 +2483,9 @@ void AIGroup::groupAttackPosition( const Coord3D *pos, Int maxShotsToFire, Comma
 /**
  * Attack move to a location
  */
-void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
+void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource, Bool targetAtCursor )
 {
+	const Bool cohesiveAttack = TheGlobalData->m_smartAttackMove && cmdSource == CMD_FROM_PLAYER;
 	Coord3D center;
 	Coord2D min;
 	Coord2D max;
@@ -2517,9 +2520,17 @@ void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire,
 		{
 			Coord3D dest = *pos;
 			takeAssignedSlot(requests, *i, &dest);
-			if ((*i)->isAbleToAttack())
+			if ((*i)->isAbleToAttack() || (cohesiveAttack && (*i)->isMobile()))
 			{
-				ai->aiAttackMoveToPosition( &dest, maxShotsToFire, cmdSource );
+				ai->aiAttackMoveToPosition( &dest, maxShotsToFire, cmdSource, targetAtCursor ? pos : nullptr );
+				AIAttackMoveToState *state = ai->getAttackMoveState();
+				if (cohesiveAttack && state && !(*i)->isDisabled() && !(*i)->isContained())
+				{
+					const PlayerOrder *order = ai->getActivePlayerOrder();
+					const Bool queuedCohort = order && order->type == GameMessage::MSG_DO_ATTACKMOVETO && order->attackCohortID;
+					state->setCohort(queuedCohort ? order->attackCohortID : getID(),
+						queuedCohort ? order->attackCohortFrame : TheGameLogic->getFrame(), *pos);
+				}
 			}
 			else
 			{
@@ -2832,10 +2843,12 @@ void AIGroup::groupAutoFill( CommandSourceType cmdSource )
 	// One range query per container, centred on it, so each fills from the troops nearest to
 	// itself rather than from wherever the first container happened to be standing.
 	const Player *owner = candidates[0].transport->getControllingPlayer();
+	std::vector<Object *> recruited;
 
 	for( Int ci = 0; ci < (Int)candidates.size(); ++ci )
 	{
 		SmartGarrisonCandidate &cand = candidates[ci];
+		Bool collecting = FALSE;
 		if( cand.remaining <= 0 )
 			continue;
 
@@ -2888,6 +2901,22 @@ void AIGroup::groupAutoFill( CommandSourceType cmdSource )
 			if( !contain->isValidContainerFor( o, TRUE ) )
 				continue;
 
+			if (TheGlobalData->m_smartAttackMove && cmdSource == CMD_FROM_PLAYER)
+			{
+				Object *boardingTarget = ai->getEnterTarget();
+				if ((boardingTarget && boardingTarget != cand.transport) ||
+					std::find(recruited.begin(), recruited.end(), o) != recruited.end())
+				{
+					continue;
+				}
+				if (!collecting && cand.transport->getAI())
+				{
+					cand.transport->getAI()->aiIdle(cmdSource);
+				}
+				collecting = TRUE;
+				recruited.push_back(o);
+				ai->clearPlayerOrders();
+			}
 			cand.remaining -= cost;
 			ai->aiEnter( cand.transport, cmdSource );
 		}
@@ -3049,7 +3078,7 @@ void AIGroup::groupGuardPosition( const Coord3D *pos, GuardMode guardMode, Comma
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{
 		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
-		if (ai)
+		if (ai && (guardMode != GUARDMODE_GUARD_FLYING_UNITS_ONLY || (*i)->canGuardAir()))
 		{
 			ai->aiGuardPosition( pos, guardMode, cmdSource );
 		}
@@ -3069,7 +3098,7 @@ void AIGroup::groupGuardObject( Object *objToGuard, GuardMode guardMode, Command
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{
 		AIUpdateInterface *ai = (*i)->getAIUpdateInterface();
-		if (ai)
+		if (ai && (guardMode != GUARDMODE_GUARD_FLYING_UNITS_ONLY || (*i)->canGuardAir()))
 		{
 			ai->aiGuardObject( objToGuard, guardMode, cmdSource );
 		}
@@ -3224,6 +3253,25 @@ void AIGroup::groupDoSpecialPowerAtLocation( UnsignedInt specialPowerID, const C
 	Coord3D fCenter;
 	Bool isFormation = getMinMaxAndCenter( &fMin, &fMax, &fCenter );
 
+	std::vector<PathfindSlotRequest> placementSlots;
+	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplateByID(specialPowerID);
+	if (power && m_memberList.size() > 1 && BitIsSet(commandOptions, NEED_TARGET_POS))
+	{
+		for (std::list<Object *>::iterator unit = m_memberList.begin(); unit != m_memberList.end(); ++unit)
+		{
+			SpecialAbilityUpdate *ability = (*unit)->findSpecialAbilityUpdate(power->getSpecialPowerType());
+			if (ability && ability->usesGroundPlacementSlots(power) && (*unit)->getAIUpdateInterface() &&
+				TheActionManager->canDoSpecialPowerAtLocation(*unit, location, CMD_FROM_PLAYER, power, objectInWay, commandOptions))
+			{
+				addSlotRequest(placementSlots, *unit, location);
+			}
+		}
+		if (placementSlots.size() > 1)
+		{
+			TheAI->pathfinder()->assignGroupSlots(placementSlots, location, &fCenter);
+		}
+	}
+
 	std::list<Object *>::iterator i;
 	for( i = m_memberList.begin(); i != m_memberList.end(); )
 	{
@@ -3262,6 +3310,17 @@ void AIGroup::groupDoSpecialPowerAtLocation( UnsignedInt specialPowerID, const C
 					{
 						computeIndividualDestination( &unitLoc, location, object, &fCenter, isFormation );
 						opts |= FORMATION_LAUNCH;
+					}
+
+					else if (takeAssignedSlot(placementSlots, object, &unitLoc))
+					{
+						unitLoc.z = TheTerrainLogic->getLayerHeight(unitLoc.x, unitLoc.y,
+							TheTerrainLogic->getLayerForDestination(&unitLoc));
+						if (!TheActionManager->canDoSpecialPowerAtLocation(object, &unitLoc, CMD_FROM_PLAYER,
+							spTemplate, objectInWay, commandOptions))
+						{
+							continue;
+						}
 					}
 
 					mod->doSpecialPowerAtLocation( &unitLoc, angle, opts );
