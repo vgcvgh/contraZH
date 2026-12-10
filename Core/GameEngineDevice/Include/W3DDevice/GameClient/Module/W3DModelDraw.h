@@ -408,7 +408,7 @@ public:
 	virtual void setTerrainDecal(TerrainDecalType type) override;
 	// TheSuperHackers @feature Selection ring, kept in its own slot so it does not evict the
 	// horde or chem suit decal while a unit is selected.
-	virtual void setSelectionDecal(Bool enable, Real radius, Color color, Bool footprint = FALSE) override;
+	virtual void setSelectionDecal(Bool enable, Real radius, Color color, Bool footprint = FALSE, Bool focused = FALSE) override;
 
 	virtual Bool isVisible() const override;
 	virtual void reactToTransformChange(const Matrix3D* oldMtx, const Coord3D* oldPos, Real oldAngle) override;
@@ -417,6 +417,10 @@ public:
 
 	// this method must ONLY be called from the client, NEVER From the logic, not even indirectly.
 	virtual Bool clientOnly_getRenderObjInfo(Coord3D* pos, Real* boundingSphereRadius, Matrix3D* transform) const override;
+#ifdef RTS_ZEROHOUR
+	virtual Bool getRallyFoundationContact(const Coord3D &origin, Real dx, Real dy, Real &distance) override;
+	virtual Bool getSelectionFoundation(Coord3D &center, Coord2D &axis, Coord2D &halfSize) override;
+#endif
 	virtual Bool clientOnly_getRenderObjBoundBox(OBBoxClass * boundbox) const override;
 	virtual Bool clientOnly_getRenderObjBoneTransform(const AsciiString & boneName,Matrix3D * set_tm) const override;
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
@@ -578,6 +582,17 @@ private:
 	Real													m_selectionDecalRadius;
 	Color													m_selectionDecalColor;
 	Bool													m_selectionDecalFootprint;
+	Bool m_selectionDecalFocused;
+#ifdef RTS_ZEROHOUR
+	void measureRestingFootprint();
+	Real m_restHalfX, m_restHalfY, m_restCenterX, m_restCenterY;
+	Coord2D m_selectionHalfSize, m_selectionCenterOffset;
+	Bool m_usingBuildFoundation;
+	Int m_nextFoundationSample;
+	Coord3D m_rallySliceOrigin;
+	Real m_rallySliceDX, m_rallySliceDY, m_rallySliceEnd;
+	Bool m_rallySliceCached;
+#endif
 	// TheSuperHackers @feature Display decal from the template, in its own slot so it coexists
 	// with the object's shadow.
 	Shadow*												m_objectDecal;

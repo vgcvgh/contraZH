@@ -34,6 +34,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "WWLib/always.h"
 #include "GameClient/View.h"
+#include "GameClient/SelectionFoundationMetrics.h"
 #include "WW3D2/camera.h"
 #include "WW3D2/light.h"
 #include "WW3D2/dx8wrapper.h"
@@ -383,13 +384,46 @@ void W3DProjectedShadowManager::applyFootprintShader(const W3DProjectedShadow *s
 
 	// The slanted sides run from the shoulders to the points, and this is their outward normal.
 	Vector2 slant(shadow->m_footprintHalfWidth, shadow->m_footprintTip - shadow->m_footprintShoulder);
-	slant.Normalize();
+	if (shadow->m_thinRing)
+	{
+		slant = Vector2(1.0f, 0.0f);
+	}
+	else
+	{
+		slant.Normalize();
+	}
 
 	Vector4 constants[4];
 	constants[0] = Vector4(shadow->m_decalSizeX, shadow->m_decalSizeY, shadow->m_footprintSideways ? 1.0f : 0.0f, shadow->m_footprintHalfWidth);
 	constants[1] = Vector4(slant.X, slant.Y, shadow->m_footprintTip, FOOTPRINT_LINE_HALF_WIDTH);
 	constants[2] = Vector4(cos(turn), sin(turn), 1.0f / innerGlow, 1.0f / FOOTPRINT_OUTER_GLOW);
 	constants[3] = Vector4(FOOTPRINT_GLOW_STRENGTH * (0.85f + 0.15f * sin(pulse)), FOOTPRINT_GAP * shadow->m_footprintShoulder, 0.0f, 0.0f);
+
+	if (shadow->m_focusMarks && !shadow->m_footprintRing)
+	{
+		constants[3].Z = 2.0f;
+		constants[3].W = shadow->m_footprintShoulder;
+	}
+	if (shadow->m_roundedFootprint)
+	{
+		constants[1].Z = shadow->m_footprintShoulder;
+		constants[3].Y = min(8.0f, min(shadow->m_footprintShoulder, shadow->m_footprintHalfWidth) * 0.22f);
+		constants[3].Z = 3.0f;
+		constants[3].W = SelectionFoundation::outlineClearance;
+	}
+	if (shadow->m_thinRing)
+	{
+		constants[1].Z = max(0.0f, shadow->m_decalSizeX * 0.5f - FOOTPRINT_MARGIN);
+		constants[1].W = 0.25f;
+		constants[3] = Vector4(0.0f, 0.0f, 1.0f, shadow->m_focusMarks ? 1.0f : 0.0f);
+		if (!shadow->m_focusMarks)
+		{
+			// Range outlines share the native glow without filling their interior.
+			constants[1].W = FOOTPRINT_LINE_HALF_WIDTH;
+			constants[2].Z = 0.5f;
+			constants[3] = Vector4(FOOTPRINT_GLOW_STRENGTH * (0.85f + 0.15f * sin(pulse)), -1.0f, 0.0f, 0.0f);
+		}
+	}
 
 	DX8Wrapper::Set_Pixel_Shader(shadow->m_footprintRing ? footprintRingShader : footprintShader);
 	DX8Wrapper::Set_Pixel_Shader_Constant(0, constants, 4);
@@ -1181,7 +1215,7 @@ void W3DProjectedShadowManager::queueDecal(W3DProjectedShadow *shadow)
 
 						pvVertices->x=hmapVertex.X;
 						pvVertices->y=hmapVertex.Y;
-						pvVertices->z=hmapVertex.Z;
+						pvVertices->z=hmapVertex.Z + (shadow->m_isFootprint ? 1.25f : 0.0f);
 						pvVertices->diffuse=shadow->m_diffuse;
 						pvVertices->u=Vector3::Dot_Product(uVector, (hmapVertex-objPos))+uOffset;
 						pvVertices->v=Vector3::Dot_Product(vVector, (hmapVertex-objPos))+vOffset;
@@ -1207,7 +1241,7 @@ void W3DProjectedShadowManager::queueDecal(W3DProjectedShadow *shadow)
 
 					pvVertices->x=hmapVertex.X;
 					pvVertices->y=hmapVertex.Y;
-					pvVertices->z=hmapVertex.Z;
+					pvVertices->z=hmapVertex.Z + (shadow->m_isFootprint ? 1.25f : 0.0f);
 					pvVertices->diffuse=shadow->m_diffuse;
 					pvVertices->u=Vector3::Dot_Product(uVector, (hmapVertex-objPos))+uOffset;
 					pvVertices->v=Vector3::Dot_Product(vVector, (hmapVertex-objPos))+vOffset;
@@ -1768,6 +1802,13 @@ Shadow* W3DProjectedShadowManager::addDecal(Shadow::ShadowTypeInfo *shadowInfo)
 	if( shadow == nullptr )
 		return nullptr;
 
+	if (shadowInfo->m_thinRing && canDrawFootprints())
+	{
+		shadow->m_isFootprint = TRUE;
+		shadow->m_footprintRing = TRUE;
+		shadow->m_thinRing = TRUE;
+		shadow->m_focusMarks = shadowInfo->m_focusMarks;
+	}
 	shadow->setRenderObject(nullptr);
 	shadow->setTexture(0,st);	///@todo: Fix projected shadows to allow multiple lights
 	shadow->m_type = shadowType;		/// type of projection
@@ -1887,19 +1928,27 @@ Shadow* W3DProjectedShadowManager::addDecal(RenderObjClass *robj, Shadow::Shadow
 		decalOffsetX = 0.0f;
 		decalOffsetY = 0.0f;
 	}
+	else if (isFootprint && shadowInfo->m_roundedFootprint)
+	{
+		footprintShoulder = shadowInfo->m_footprintMajor + SelectionFoundation::outlineClearance;
+		footprintHalfWidth = (shadowInfo->m_footprintIsCircle ? shadowInfo->m_footprintMajor : shadowInfo->m_footprintMinor) + SelectionFoundation::outlineClearance;
+		footprintTip = footprintShoulder;
+		decalSizeX = (footprintShoulder + FOOTPRINT_MARGIN) * 2.0f;
+		decalSizeY = (footprintHalfWidth + FOOTPRINT_MARGIN) * 2.0f;
+	}
 	else if (isFootprint)
 	{
 		// The hexagon points along the longer axis and keeps the whole collision shape inside it.
 		Real halfLength = shadowInfo->m_footprintMajor + FOOTPRINT_PAD;
 		footprintHalfWidth = (shadowInfo->m_footprintIsCircle ? shadowInfo->m_footprintMajor : shadowInfo->m_footprintMinor) + FOOTPRINT_PAD;
-		if (footprintHalfWidth > halfLength)
+		if (footprintHalfWidth > halfLength && !shadowInfo->m_focusMarks)
 		{
 			footprintSideways = TRUE;
 			const Real longer = footprintHalfWidth;
 			footprintHalfWidth = halfLength;
 			halfLength = longer;
 		}
-		if (shadowInfo->m_footprintIsCircle)
+		if (shadowInfo->m_footprintIsCircle && !shadowInfo->m_focusMarks)
 		{
 			footprintShoulder = footprintHalfWidth * FOOTPRINT_TAN_30;
 			footprintTip = footprintShoulder * 2.0f;
@@ -1907,15 +1956,15 @@ Shadow* W3DProjectedShadowManager::addDecal(RenderObjClass *robj, Shadow::Shadow
 		else
 		{
 			footprintShoulder = halfLength;
-			footprintTip = halfLength + min(footprintHalfWidth * FOOTPRINT_TAN_30, FOOTPRINT_MAX_POINT);
+			footprintTip = halfLength + min(footprintHalfWidth * FOOTPRINT_TAN_30, shadowInfo->m_focusMarks ? 4.0f : FOOTPRINT_MAX_POINT);
 		}
 
 		const Real along = (footprintTip + FOOTPRINT_MARGIN) * 2.0f;
 		const Real across = (footprintHalfWidth + FOOTPRINT_MARGIN) * 2.0f;
 		decalSizeX = footprintSideways ? across : along;
 		decalSizeY = footprintSideways ? along : across;
-		decalOffsetX = 0.0f;
-		decalOffsetY = 0.0f;
+		decalOffsetX = shadowInfo->m_focusMarks ? shadowInfo->m_offsetX : 0.0f;
+		decalOffsetY = shadowInfo->m_focusMarks ? shadowInfo->m_offsetY : 0.0f;
 	}
 
 	W3DProjectedShadow *shadow = NEW W3DProjectedShadow;
@@ -1927,6 +1976,9 @@ Shadow* W3DProjectedShadowManager::addDecal(RenderObjClass *robj, Shadow::Shadow
 	if (isFootprint)
 	{
 		shadow->m_isFootprint = TRUE;
+		shadow->m_thinRing = shadowInfo->m_thinRing;
+		shadow->m_focusMarks = shadowInfo->m_focusMarks;
+		shadow->m_roundedFootprint = shadowInfo->m_roundedFootprint;
 		shadow->m_footprintRing = shadowInfo->m_footprintIsRing;
 		shadow->m_footprintSideways = footprintSideways;
 		shadow->m_footprintHalfWidth = footprintHalfWidth;
@@ -2396,6 +2448,9 @@ W3DProjectedShadow::W3DProjectedShadow()
 	m_isEnabled = TRUE;
 	m_isInvisibleEnabled = FALSE;
 	m_replacedByShadowMap = FALSE;
+	m_thinRing = FALSE;
+	m_focusMarks = FALSE;
+	m_roundedFootprint = FALSE;
 	m_isFootprint = FALSE;
 	m_footprintRing = FALSE;
 	m_footprintSideways = FALSE;

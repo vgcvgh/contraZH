@@ -28,6 +28,9 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "GameClient/ConstructionPreview.h"
+#include "GameClient/UnitStatusHUD.h"
+#include "GameClient/Keyboard.h"
 
 // TheSuperHackers @feature For TheWeaponSlotTypeNames, used by the weapon set overlay.
 #define DEFINE_WEAPONSLOTTYPE_NAMES
@@ -558,6 +561,7 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 
 	m_flashColor = 0;
 	m_selected = '\0';
+	m_rallyTargetHighlighted = FALSE;
 
 	m_expirationDate = 0;  // 0 == never expires
 
@@ -1211,11 +1215,27 @@ void Drawable::colorTint( const RGBColor* color )
 }
 
 //-------------------------------------------------------------------------------------------------
+static Bool hasIndividualSelectionFocus(const Drawable *draw)
+{
+	return TheControlBar && TheControlBar->getSmartSelectionFocusTemplate() &&
+		TheInGameUI && TheInGameUI->getFocusedSelectedDrawable() == draw;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Gathering point for all things besides actual selection that must happen on selection */
 //-------------------------------------------------------------------------------------------------
 // TheSuperHackers @feature Selection ring decal.
+void Drawable::setRallyTargetHighlighted(Bool highlighted)
+{
+	if (m_rallyTargetHighlighted != highlighted)
+	{
+		m_rallyTargetHighlighted = highlighted;
+		updateSelectionDecal();
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
-/** Show or hide the green selection ring, following the SelectionCircle option.
+/** Show or hide the selection or rally destination outline.
 	*
 	* Only the first draw module gets one, matching how terrain decals avoid stacking. */
 //-------------------------------------------------------------------------------------------------
@@ -1246,10 +1266,35 @@ void Drawable::updateSelectionDecal( void )
 			radius = 1.0f;
 	}
 
-	for( DrawModule **dm = getDrawModules(); *dm; ++dm )
+	const Bool focused = wanted && localRing && isSelected() && hasIndividualSelectionFocus(this);
+	Color color = GameMakeColor(0, 255, 0, 255);
+	if (localRing)
 	{
-		(*dm)->setSelectionDecal( wanted, radius, GameMakeColor( 0, 255, 0, 255 ), TRUE );
-		break;	// first draw module only, so rings do not stack
+		color = focused && obj->getControllingPlayer() ?
+			(obj->getControllingPlayer()->getPlayerColor() | 0xFF000000) : GameMakeColor(255, 255, 255, 255);
+		if (wanted)
+		{
+			radius = __max(radius, obj->isKindOf(KINDOF_INFANTRY) ? 8.0f : 12.0f);
+		}
+	}
+	for (DrawModule **dm = getDrawModules(); *dm; ++dm)
+	{
+		if (localRing && obj->isKindOf(KINDOF_STRUCTURE))
+		{
+			ObjectDrawInterface *part = (*dm)->getObjectDrawInterface();
+			Coord3D pos;
+			Real objectRadius;
+			Matrix3D transform;
+			const Bool ownsDecal = wanted && part && part->clientOnly_getRenderObjInfo(&pos, &objectRadius, &transform);
+			(*dm)->setSelectionDecal(ownsDecal, radius, color, TRUE, focused);
+			if (ownsDecal)
+			{
+				wanted = FALSE;
+			}
+			continue;
+		}
+		(*dm)->setSelectionDecal(wanted, radius, color, TRUE, focused);
+		break;
 	}
 }
 
@@ -1410,6 +1455,11 @@ void Drawable::imitateStealthLook( Drawable& otherDraw )
 //DECLARE_PERF_TIMER(updateDrawable)
 void Drawable::updateDrawable(Real timeScale)
 {
+	if ((isSelected() || m_rallyTargetHighlighted) && TheGlobalData && TheGlobalData->m_smartAttackMove)
+	{
+		updateSelectionDecal();
+	}
+
 	//USE_PERF_TIMER(updateDrawable)
 
 	UnsignedInt now = TheGameLogic->getFrame();
@@ -1648,14 +1698,14 @@ void Drawable::onLevelStart()
 }
 
 //-------------------------------------------------------------------------------------------------
-void Drawable::flashAsSelected( const RGBColor *color ) ///< drawable takes care of the details if you spec no color
+void Drawable::flashAsSelected( const RGBColor *color, UnsignedInt decayFrames ) ///< drawable takes care of the details if you spec no color
 {
 	if (m_selectionFlashEnvelope == nullptr)
 		m_selectionFlashEnvelope = newInstance(TintEnvelope);
 
 	if ( color )
 	{
-		m_selectionFlashEnvelope->play( color, 0, 4 );
+		m_selectionFlashEnvelope->play( color, 0, decayFrames );
 	}
 	else
 	{
@@ -1670,7 +1720,7 @@ void Drawable::flashAsSelected( const RGBColor *color ) ///< drawable takes care
 
 			Real saturation = TheGlobalData->m_selectionFlashSaturationFactor;
 			saturateRGB( tempColor, saturation );
-			m_selectionFlashEnvelope->play( &tempColor, 0, 4 );
+			m_selectionFlashEnvelope->play( &tempColor, 0, decayFrames );
 
 		}
 	}
@@ -4304,6 +4354,12 @@ void Drawable::drawProgress( const IRegion2D *healthBarRegion )
 
 	const Object* obj = getObject();
 
+	// Keep GLA recovery wreck lifetimes without a floating progress bar.
+	if (obj->isKindOf(KINDOF_INERT) && strstr(obj->getTemplate()->getName().str(), "RecycleCrate") != nullptr)
+	{
+		return;
+	}
+
 	//if (!(
 	//			TheGlobalData->m_showObjectHealth &&
 	//			(isSelected() || (TheInGameUI && (TheInGameUI->getMousedOverDrawableID() == getID())))
@@ -4413,7 +4469,20 @@ void Drawable::drawProductionBar( const IRegion2D *healthBarRegion )
 		return;
 	}
 
-	const Object* obj = getObject();
+	Object *obj = getObject();
+	if (!canInspectPrivateActivity(obj))
+	{
+		return;
+	}
+	if (TheGlobalData->m_smartAttackMove && obj->isKindOf(KINDOF_STRUCTURE) && showConstructionTimer())
+	{
+		if (TheGlobalData->m_showObjectHealth && !isScriptHidingUI() && !obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) &&
+			obj->getProductionUpdateInterface() && obj->getProductionUpdateInterface()->firstProduction())
+		{
+			drawBuildingProductionIcons(obj, *healthBarRegion);
+		}
+		return;
+	}
 
 	const Bool alwaysVisible = TheGlobalData->m_healthBarDisplayMode == HealthBarDisplayMode_Always && !isScriptHidingUI();
 
@@ -5454,7 +5523,7 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 	Object *obj = getObject();
 
 	if( obj == nullptr || !obj->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ) ||
-			obj->getStatusBits().test( OBJECT_STATUS_SOLD ) )
+			obj->getStatusBits().test( OBJECT_STATUS_SOLD ) || !canInspectPrivateActivity(obj) )
 	{
 		// no object, or we are now complete get rid of the string if we have one
 		if( m_constructDisplayString )
@@ -5476,19 +5545,19 @@ void Drawable::drawConstructPercent( const IRegion2D *healthBarRegion )
 	if( m_constructDisplayString == nullptr )
 		m_constructDisplayString = TheDisplayStringManager->newDisplayString();
 
-	// set the string if the value has changed
-	if( m_lastConstructDisplayed != obj->getConstructionPercent() )
+	UnicodeString buffer;
+	buffer.format(TheGameText->fetch("CONTROLBAR:UnderConstructionDesc"), obj->getConstructionPercent());
+	if (showConstructionTimer() && TheInGameUI->isGameplayOverlayVisible())
 	{
-		UnicodeString buffer;
-
-
-		buffer.format( TheGameText->fetch("CONTROLBAR:UnderConstructionDesc"), obj->getConstructionPercent());
-		m_constructDisplayString->setText( buffer );
-
-		// record this percent as our last displayed so we don't un-necessarily rebuild the string
-		m_lastConstructDisplayed = obj->getConstructionPercent();
-
+		UnicodeString remaining;
+		remaining.format(L" (%.1f s)", constructionSecondsRemaining(obj));
+		buffer.concat(remaining);
 	}
+	if (m_constructDisplayString->getText() != buffer)
+	{
+		m_constructDisplayString->setText(buffer);
+	}
+	m_lastConstructDisplayed = obj->getConstructionPercent();
 
 	// get center position in drawable
 	ICoord2D screen;
@@ -5696,6 +5765,11 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 		if( obj == nullptr )
 			return;
 
+		if (obj->isKindOf(KINDOF_STRUCTURE) && obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) &&
+			!canInspectPrivateActivity(obj))
+		{
+			return;
+		}
 		if( obj->isKindOf( KINDOF_FORCEATTACKABLE ) )
 		{
 			//Currently (Nov 2002), everything that is forceattackable are civ fences, and they all have a
@@ -5790,6 +5864,18 @@ void Drawable::drawHealthBar(const IRegion2D* healthBarRegion)
 
 		Real healthBoxHeight = max(3, healthBarRegion->hi.y - healthBarRegion->lo.y);
 		Real healthBoxOutlineSize = 1.0f;
+		if (TheGlobalData->m_smartAttackMove && TheGlobalData->m_selectionCircleEnabled &&
+			isSelected() && obj->getControllingPlayer() && hasIndividualSelectionFocus(this))
+		{
+			healthBoxHeight += 3.0f;
+			Real red, green, blue, alpha;
+			GameGetColorComponentsReal(color, &red, &green, &blue, &alpha);
+			const Real highlight = 0.22f;
+			color = GameMakeColor((red + (1.0f - red) * highlight) * 255.0f,
+				(green + (1.0f - green) * highlight) * 255.0f,
+				(blue + (1.0f - blue) * highlight) * 255.0f, 255);
+		}
+
 
 		// draw the health box outline
 		TheDisplay->drawOpenRect( healthBarRegion->lo.x, healthBarRegion->lo.y, healthBoxWidth, healthBoxHeight,
@@ -7593,7 +7679,10 @@ void TintEnvelope::play(const RGBColor *peak, UnsignedInt attackFrames, Unsigned
 	Vector3::Subtract(m_currentColor, m_peakColor, &delta);
 
 	if ( delta.Length() <= FADE_RATE_EPSILON ) // we are practically already at this color
+	{
+		m_currentColor.Set(m_peakColor);
 		m_envState = ENVELOPE_STATE_SUSTAIN;
+	}
 
 }
 
@@ -7610,7 +7699,7 @@ void TintEnvelope::setAttackFrames(UnsignedInt frames)
 void TintEnvelope::setDecayFrames( UnsignedInt frames )
 {
 	Real recipFrames = ( -1.0f ) / (Real)MAX(1,frames);
-	m_decayRate.Set( m_peakColor );
+	m_decayRate.Set(m_peakColor.Length() > FADE_RATE_EPSILON ? m_peakColor : m_currentColor);
 	m_decayRate.Scale( Vector3(recipFrames, recipFrames, recipFrames) );
 }
 
@@ -7630,18 +7719,20 @@ void TintEnvelope::update()
 		}
 		case ( ENVELOPE_STATE_DECAY ) : // much more likely than attack
 		{
-			const Vector3 decayRate = m_decayRate * timeScale;
+			const Real remaining = m_currentColor.Length();
+			const Real decayStep = m_decayRate.Length() * timeScale;
 
-			if (decayRate.Length() > m_currentColor.Length() || m_currentColor.Length() <= FADE_RATE_EPSILON)
+			if (decayStep >= remaining || remaining <= FADE_RATE_EPSILON)
 			{
 				// We are at rest
+				m_currentColor.Set(0,0,0);
 				m_envState = ENVELOPE_STATE_REST;
 				m_affect = FALSE;
 			}
 			else
 			{
-				// Add the decayRate to the current color
-				Vector3::Add( decayRate, m_currentColor, &m_currentColor );
+				// An interrupted flash can leave a tint in a different direction from its peak.
+				m_currentColor = m_currentColor * (1.0f - decayStep / remaining);
 				m_affect = TRUE;
 			}
 			break;
@@ -7652,9 +7743,10 @@ void TintEnvelope::update()
 			Vector3 delta;
 			Vector3::Subtract(m_currentColor, m_peakColor, &delta);
 
-			if (attackRate.Length() > delta.Length() || delta.Length() <= FADE_RATE_EPSILON)
+			if (attackRate.Length() >= delta.Length() || delta.Length() <= FADE_RATE_EPSILON)
 			{
 				// We are at the peak
+				m_currentColor.Set(m_peakColor);
 				if ( m_sustainCounter )
 				{
 					m_envState = ENVELOPE_STATE_SUSTAIN;

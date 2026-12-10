@@ -31,6 +31,20 @@ float4 main(PsIn input) : COLOR
     float slantSide = dot(quadrant - float2(Shape.z, 0.0f), Shape.xy);
     float edge = max(flatSide, slantSide);
     float fromCut = (flatSide > slantSide) ? quadrant.x : Shape.z;
+    if (Glow.z > 2.5f)
+    {
+        float2 extent = float2(Shape.z, Extent.w);
+        float2 corner = abs(position) - extent + Glow.w;
+        edge = length(max(corner, 0.0f)) + min(max(corner.x, corner.y), 0.0f) - Glow.w;
+    }
+    else if (Glow.z > 1.5f)
+    {
+        // The forward point follows local X; the rear closes with a flat edge.
+        slantSide = dot(float2(position.x - Shape.z, abs(position.y)), Shape.xy);
+        float rearSide = -position.x - Glow.w;
+        edge = max(flatSide, max(slantSide, rearSide));
+        fromCut = (flatSide > max(slantSide, rearSide)) ? abs(position.x) : Shape.z;
+    }
 #endif
 
     // The line keeps a pixel and a half of width when the camera pulls back.
@@ -38,8 +52,27 @@ float4 main(PsIn input) : COLOR
     float halfWidth = max(Shape.w, pixel * 0.75f);
     float outline = saturate((halfWidth - abs(edge)) / pixel + 0.5f);
 
+#if defined(RING)
+    if (Glow.z > 0.5f)
+    {
+        float thinWidth = max(Shape.w, pixel * 0.5f);
+        outline = saturate((thinWidth - abs(edge)) / pixel + 0.5f);
+        // The chevron follows the object's forward axis without widening the ring.
+        float arrowSize = clamp(Shape.z * 0.28f, 2.5f, 5.0f);
+        float2 arrow = position - float2(Shape.z + 2.0f, 0.0f);
+        float arrowEdge = abs(arrow.x + abs(arrow.y)) * 0.70710678f;
+        float arrowPixel = max(fwidth(arrowEdge), 0.0001f);
+        float mark = saturate((max(Shape.w, arrowPixel * 0.65f) - arrowEdge) / arrowPixel + 0.5f);
+        mark *= saturate((arrowSize - abs(arrow.y)) / arrowPixel + 0.5f);
+        mark *= saturate((arrow.x + arrowSize) / arrowPixel + 0.5f) * saturate(-arrow.x / arrowPixel + 0.5f);
+        float gap = saturate((abs(position.y) - arrowSize * 0.7f) / pixel + 0.5f);
+        outline *= lerp(1.0f, max(gap, step(position.x, 0.0f)), Glow.w);
+        return float4(input.Tint.rgb, max(outline, mark * Glow.w) * input.Tint.a);
+    }
+#endif
+
     // Two cuts open the outline around the middle of its sides, which leaves it as two brackets.
-    float linked = saturate((fromCut - Glow.y) / pixel + 0.5f);
+    float linked = (Glow.z > 2.5f) ? 1.0f : saturate((fromCut - Glow.y) / pixel + 0.5f);
     outline *= linked;
 
     // The glow near the outline opens with it, and deeper inside it stays whole.
