@@ -44,6 +44,7 @@ class AITNGuardMachine;
 class Weapon;
 class Team;
 class AIAttackState;
+class AIAttackMoveToState;
 class AttackStateMachine;
 class AIGroup;
 class Squad;
@@ -143,6 +144,9 @@ public:
 	virtual StateReturnType setState( StateID newStateID ) override;
 
 	/// @todo Rethink state parameter passing. Continuing in this fashion will have a pile of params in the machine (MSB)
+	void setAttackMoveCursorTarget( const Coord3D *position );
+	Bool isAttackMoveTargetingCursor();
+	AIAttackMoveToState *getAttackMoveState();
 	void setGoalPath( std::vector<Coord3D>* path );
 	void addToGoalPath( const Coord3D *pathPoint );
 	const Coord3D *getGoalPathPosition( Int i ) const;		///< return path position at index "i"
@@ -586,6 +590,15 @@ EMPTY_DTOR(AIPickUpCrateState)
 	MEMORY_POOL_GLUE_WITH_USERLOOKUP_CREATE(AIAttackMoveToState, "AIAttackMoveToState")
 public:
 	AIAttackMoveToState( StateMachine *machine );
+	void setCursorTarget( const Coord3D *position );
+	Bool isTargetingCursor() const { return m_targetAtCursor; }
+	void setCohort( UnsignedInt groupID, UnsignedInt frame, const Coord3D &destination );
+	Bool isHoldingForCohort() const { return m_cohortHolding; }
+	UnsignedInt getCohortID() const { return m_cohortID; }
+	Object *getAttackMoveTarget() const
+	{
+		return m_attackMoveMachine->getCurrentStateID() == AI_ATTACK_OBJECT ? m_attackMoveMachine->getGoalObject() : nullptr;
+	}
 	//virtual ~AIAttackMoveToState();
 
 	virtual Bool isAttack() const override { return m_attackMoveMachine ? m_attackMoveMachine->isInAttackState() : FALSE; }
@@ -599,10 +612,22 @@ public:
 protected:
 	enum {ATTACK_RETRY_COUNT=5};
 	enum {ATTACK_CLOSE_ENOUGH_CELLS=8};
+	void startAttack( Object *victim );
 	CommandSourceType	m_commandSrc;		// Original command source.  We switch to CMD_FROM_AI when auto-acquiring.
 	StateMachine *m_attackMoveMachine;
 	UnsignedInt		m_frameToSleepUntil;
 	Int						m_retryCount;
+	UnsignedInt m_nextSmartTargetCheckFrame;
+	Bool m_targetAtCursor;
+	Coord3D m_cursorTarget;
+	void clearCohort();
+	Bool findCohortRearPosition( Coord3D &position );
+	UnsignedInt m_cohortID;
+	UnsignedInt m_cohortFrame;
+	Coord3D m_cohortDestination;
+	UnsignedInt m_nextCohortCheckFrame;
+	Bool m_cohortHolding;
+	Coord3D m_cohortRearPosition;
 protected:
 	// snapshot interface
 	virtual void crc( Xfer *xfer ) override;

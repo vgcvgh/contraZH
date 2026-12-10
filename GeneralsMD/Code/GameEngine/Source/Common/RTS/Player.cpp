@@ -42,7 +42,8 @@
 //
 //-----------------------------------------------------------------------------
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "Common/Recorder.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
 
@@ -538,6 +539,7 @@ void Player::init(const PlayerTemplate* pt)
 	//Always off at the beginning of a game! Only GameLogic::update has
 	//the power to turn it on. Don't want to cause desyncs!
 	m_logicalRetaliationModeEnabled = FALSE;
+	m_autoAttackInRange = FALSE;
 }
 
 //=============================================================================
@@ -752,6 +754,11 @@ void Player::update()
 		//Only check and post the message once every second so we don't spam the message stream to account for lag.
 		if( now % LOGICFRAMES_PER_SECOND == 0 )
 		{
+			if (!TheRecorder->isPlaybackMode() && TheGlobalData->m_autoAttackInRange != m_autoAttackInRange)
+			{
+				GameMessage *message = TheMessageStream->appendMessage(GameMessage::MSG_SET_AUTO_ATTACK_IN_RANGE);
+				message->appendBooleanArgument(TheGlobalData->m_autoAttackInRange);
+			}
 			if( TheGlobalData->m_clientRetaliationModeEnabled != isLogicalRetaliationModeEnabled() )
 			{
 				//Post a logical message that will switch the retaliation mode on or off.
@@ -3661,6 +3668,21 @@ Bool Player::hasRadar() const
 
 //-------------------------------------------------------------------------------------------------
 //------------------------------------------------------------------------------------------------
+static Bool templateTakesOverPowerDisable( const ThingTemplate *tt )
+{
+	const ModuleInfo &info = tt->getBehaviorModuleInfo();
+	for( Int i = 0; i < info.getCount(); ++i )
+	{
+		if( info.getNthData( i )->takesOverPowerDisable() )
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
+//------------------------------------------------------------------------------------------------
 static void doPowerDisable( Object *obj, void *userData )
 {
 	Bool disabling = *((Bool*)userData);
@@ -3669,7 +3691,8 @@ static void doPowerDisable( Object *obj, void *userData )
 		return;
 	}
 
-	Bool handled = FALSE;
+	// An object joins its team inside its constructor, before its modules exist.
+	Bool handled = !obj->areModulesReady() && templateTakesOverPowerDisable( obj->getTemplate() );
 	for( BehaviorModule **module = obj->getBehaviorModules(); *module; ++module )
 	{
 		if( (*module)->onPowerChange( !disabling ) )
@@ -4569,6 +4592,7 @@ Bool Player::isPlayableSide() const
 // ------------------------------------------------------------------------------------------------
 void Player::crc( Xfer *xfer )
 {
+	xfer->xferBool(&m_autoAttackInRange);
 	// Player battle plan bonuses
 	Bool battlePlanBonus = m_battlePlanBonuses != nullptr;
 	xfer->xferBool( &battlePlanBonus );
@@ -4607,9 +4631,18 @@ void Player::xfer( Xfer *xfer )
 {
 
 	// version
-	const XferVersion currentVersion = 10;
+	const XferVersion currentVersion = 11;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
+
+	if (version >= 11)
+	{
+		xfer->xferBool(&m_autoAttackInRange);
+	}
+	else
+	{
+		m_autoAttackInRange = FALSE;
+	}
 
 	// money
 	xfer->xferSnapshot( &m_money );

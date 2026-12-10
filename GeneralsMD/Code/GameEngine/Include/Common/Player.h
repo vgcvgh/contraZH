@@ -231,6 +231,8 @@ public:
 	Player( Int playerIndex );
 	virtual ~Player();
 
+	Bool isAutoAttackInRangeEnabled() const { return m_autoAttackInRange; }
+	void setAutoAttackInRange(Bool enabled) { m_autoAttackInRange = enabled; }
 	void update();			///< player update opportunity
 
 	void newMap();			///< player after map loaded opportunity
@@ -920,5 +922,6 @@ private:
 	Squad									*m_currentFocus;	///< Sub group of selected group, most command bar actions work with these units.
 
 	Bool									m_isPlayerDead;
+	Bool m_autoAttackInRange;
 	Bool									m_logicalRetaliationModeEnabled;
 };

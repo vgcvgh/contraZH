@@ -267,6 +267,8 @@ public:
 	Object *findClosestEnemy( const Object *me, Real range, UnsignedInt qualifiers,
 		const AttackPriorityInfo *info=nullptr, PartitionFilter *optionalFilter=nullptr);
 
+	Object *findAttackMoveTarget( const Object *me, const Coord3D &destination, Real range, Bool targetAtCursor = false );
+
 	Object *findClosestRepulsor( const Object *me, Real range);
 
 	Object *findClosestAlly( const Object *me, Real range, UnsignedInt qualifiers);
@@ -420,6 +422,7 @@ enum AICommandType CPP_11(: Int)	// Stored in save file, do not reorder/renumber
 	AICMD_EXIT_INSTANTLY,
 	AICMD_GUARD_RETALIATE,
 	AICMD_MOVE_TO_POSITION_REVERSE,	// same as AICMD_MOVE_TO_POSITION, but the unit drives there in reverse.
+	AICMD_SMART_ATTACKMOVE_TO_POSITION,
 };
 
 struct AICommandParms
@@ -632,9 +635,13 @@ public:
 		aiDoCommand(&parms);
 	}
 
-	void aiAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
+	void aiAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource, const Coord3D *cursorTarget = nullptr )
 	{
-		AICommandParms parms(AICMD_ATTACKMOVE_TO_POSITION, cmdSource);
+		AICommandParms parms(cursorTarget ? AICMD_SMART_ATTACKMOVE_TO_POSITION : AICMD_ATTACKMOVE_TO_POSITION, cmdSource);
+		if (cursorTarget)
+		{
+			parms.m_coords.push_back(*cursorTarget);
+		}
 		parms.m_pos = *pos;
 		parms.m_intValue = maxShotsToFire;
 		aiDoCommand(&parms);
@@ -941,7 +948,7 @@ public:
 	}
 	void groupAttackTeam( const Team *team, Int maxShotsToFire, CommandSourceType cmdSource );							///< attack the given team
 	void groupAttackPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource );						///< attack given spot
-	void groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource );	///< Attack move to the location
+	void groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource, Bool targetAtCursor = false );	///< Attack move to the location
 	void groupHunt( CommandSourceType cmdSource );														///< begin "seek and destroy"
 	void groupRepair( Object *obj, CommandSourceType cmdSource );						///< repair the given object
 	void groupResumeConstruction( Object *obj, CommandSourceType cmdSource );	///< resume construction on the object

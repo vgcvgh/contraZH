@@ -221,14 +221,41 @@ void ScriptActions::doSetInfantryLightingOverride(Real setting)
 	TheWritableGlobalData->m_scriptOverrideInfantryLightScale = setting;
 }
 
+static Bool isReviewableMatch()
+{
+	return TheGameLogic->isInSkirmishGame() || TheGameLogic->isInMultiplayerGame();
+}
+
+static void makeResultMessagePassive(GameWindow *window)
+{
+	if (!window)
+	{
+		return;
+	}
+	window->winSetStatus(WIN_STATUS_NO_INPUT | WIN_STATUS_NO_FOCUS);
+	window->winClearStatus(WIN_STATUS_TAB_STOP);
+	for (GameWindow *child = window->winGetChild(); child; child = child->winGetNext())
+	{
+		makeResultMessagePassive(child);
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 /** doVictory */
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doVictory()
 {
+	const Bool review = isReviewableMatch();
 	closeWindows(FALSE);
-	TheGameLogic->closeWindows();
-	doDisableInput();
+	if (review)
+	{
+		doEnableInput();
+	}
+	else
+	{
+		TheGameLogic->closeWindows();
+		doDisableInput();
+	}
 	if (!m_suppressNewWindows)
 	{
 		const Player *localPlayer = ThePlayerList->getLocalPlayer();
@@ -240,9 +267,24 @@ void ScriptActions::doVictory()
 			m_messageWindow = TheWindowManager->winCreateFromScript("Menus/Victorious.wnd");
 		}
 	}
+	if (review)
+	{
+		makeResultMessagePassive(m_messageWindow);
+		if (m_messageWindow && TheInGameUI->isQuitMenuVisible())
+		{
+			m_messageWindow->winHide(TRUE);
+		}
+	}
 	if(TheCampaignManager)
 		TheCampaignManager->SetVictorious(TRUE);
-	TheScriptEngine->startEndGameTimer();
+	if (review)
+	{
+		TheScriptEngine->startMatchReview();
+	}
+	else
+	{
+		TheScriptEngine->startEndGameTimer();
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -250,9 +292,17 @@ void ScriptActions::doVictory()
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::doDefeat()
 {
+	const Bool review = isReviewableMatch();
 	closeWindows(FALSE);
-	TheGameLogic->closeWindows();
-	doDisableInput();
+	if (review)
+	{
+		doEnableInput();
+	}
+	else
+	{
+		TheGameLogic->closeWindows();
+		doDisableInput();
+	}
 	if (!m_suppressNewWindows)
 	{
 		const Player *localPlayer = ThePlayerList->getLocalPlayer();
@@ -264,9 +314,24 @@ void ScriptActions::doDefeat()
 			m_messageWindow = TheWindowManager->winCreateFromScript("Menus/Defeat.wnd");
 		}
 	}
+	if (review)
+	{
+		makeResultMessagePassive(m_messageWindow);
+		if (m_messageWindow && TheInGameUI->isQuitMenuVisible())
+		{
+			m_messageWindow->winHide(TRUE);
+		}
+	}
 	if(TheCampaignManager)
 		TheCampaignManager->SetVictorious(FALSE);
-	TheScriptEngine->startEndGameTimer();
+	if (review)
+	{
+		TheScriptEngine->startMatchReview();
+	}
+	else
+	{
+		TheScriptEngine->startEndGameTimer();
+	}
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -275,12 +340,28 @@ void ScriptActions::doDefeat()
 void ScriptActions::doLocalDefeat()
 {
 	TheScriptEngine->markMPLocalDefeatWindowShown();
+	const Bool review = isReviewableMatch();
 	closeWindows(FALSE);
-	TheGameLogic->closeWindows();
+	if (review)
+	{
+		doEnableInput();
+	}
+	else
+	{
+		TheGameLogic->closeWindows();
+	}
 	if (!m_suppressNewWindows)
 	{
 		if(!TheVictoryConditions->amIObserver())
 			m_messageWindow = TheWindowManager->winCreateFromScript("Menus/LocalDefeat.wnd");
+	}
+	if (review)
+	{
+		makeResultMessagePassive(m_messageWindow);
+		if (m_messageWindow && TheInGameUI->isQuitMenuVisible())
+		{
+			m_messageWindow->winHide(TRUE);
+		}
 	}
 	if(TheCampaignManager)
 		TheCampaignManager->SetVictorious(FALSE);
