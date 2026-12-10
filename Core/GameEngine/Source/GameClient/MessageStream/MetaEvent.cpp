@@ -28,7 +28,10 @@
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/GUICommandTranslator.h"
+#endif	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/GameUtility.h"
 #include "Common/INI.h"
@@ -51,6 +54,11 @@
 #include "GameClient/DebugDisplay.h"	// for AudioDebugDisplay
 #include "GameClient/GameText.h"
 #include "GameClient/MetaEvent.h"
+#if defined(RTS_ZEROHOUR)
+#include "Common/GameEngine.h"
+#include "GameClient/GameWindowManager.h"
+#include "GameClient/SelectionXlat.h"
+#endif
 
 #include "GameLogic/GameLogic.h" // for TheGameLogic->getFrame()
 
@@ -423,6 +431,10 @@ MetaEventTranslator::MetaEventTranslator()
 {
 	for (Int i = 0; i < NUM_MOUSE_BUTTONS; ++i) {
 		m_nextUpShouldCreateDoubleClick[i] = FALSE;
+		m_mouseDownPosition[i].zero();
+#if defined(RTS_ZEROHOUR)
+		m_mousePressValid[i] = FALSE;
+#endif
 	}
 	m_middleDragged = FALSE;
 	m_middleDownTime = 0;
@@ -481,6 +493,18 @@ static Bool isMessageUsable(CommandUsableInType usableIn, GameMessage::Type type
 }
 
 //-------------------------------------------------------------------------------------------------
+#if defined(RTS_ZEROHOUR)
+void MetaEventTranslator::discardClickForRelease(const GameMessage *release)
+{
+	GameMessage *click = const_cast<GameMessage *>(release->next());
+	if (click && (click->getType() == GameMessage::MSG_MOUSE_LEFT_CLICK ||
+		click->getType() == GameMessage::MSG_MOUSE_LEFT_DOUBLE_CLICK))
+	{
+		deleteInstance(click);
+	}
+}
+#endif
+
 GameMessageDisposition MetaEventTranslator::translateGameMessage(const GameMessage *msg)
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
@@ -535,6 +559,9 @@ void MetaEventTranslator::onMouseEvent(const GameMessage *msg)
 		{
 			--index;
 			m_mouseDownPosition[index] = msg->getArgument(0)->pixel;
+#if defined(RTS_ZEROHOUR)
+			m_mousePressValid[index] = TRUE;
+#endif
 			m_nextUpShouldCreateDoubleClick[index] = FALSE;
 			if (index == 1)
 			{
@@ -563,6 +590,10 @@ void MetaEventTranslator::onMouseEvent(const GameMessage *msg)
 		case GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK:
 		{
 			--index;
+#if defined(RTS_ZEROHOUR)
+			m_mouseDownPosition[index] = msg->getArgument(0)->pixel;
+			m_mousePressValid[index] = TRUE;
+#endif
 			m_nextUpShouldCreateDoubleClick[index] = TRUE;
 			break;
 		}
@@ -577,6 +608,14 @@ void MetaEventTranslator::onMouseEvent(const GameMessage *msg)
 		{
 			--index;
 
+#if defined(RTS_ZEROHOUR)
+			if (!m_mousePressValid[index])
+			{
+				m_nextUpShouldCreateDoubleClick[index] = FALSE;
+				break;
+			}
+			m_mousePressValid[index] = FALSE;
+#endif
 			constexpr const GameMessage::Type SingleClickMessages[3] =
 			{
 				GameMessage::MSG_MOUSE_LEFT_CLICK,
@@ -633,6 +672,24 @@ void MetaEventTranslator::onKeyEvent(const GameMessage *msg, GameMessageDisposit
 
 	const MappableKeyType keyType = getActionKeyType(systemKey);
 	const MappableKeyModState keyModState = getKeyModState(systemKeyState);
+
+#if defined(RTS_ZEROHOUR)
+	if (keyType == MK_SPACE && (keyModState & ~SHIFT) == 0 &&
+		TheGameEngine && TheGameEngine->isActive() && TheGameClient->getFrame() != 0 &&
+		TheGameLogic && TheGameLogic->isInInteractiveGame() && !TheGameLogic->isGamePaused() &&
+		(!TheShell || !TheShell->isShellActive()) && TheInGameUI &&
+		TheInGameUI->getInputEnabled() && !TheInGameUI->isQuitMenuVisible() &&
+		TheWindowManager && !TheWindowManager->winGetFocus() &&
+		ThePlayerList && ThePlayerList->getLocalPlayer() && ThePlayerList->getLocalPlayer()->isPlayerActive())
+	{
+		if (msg->getType() == GameMessage::MSG_RAW_KEY_DOWN && !(systemKeyState & KEY_STATE_AUTOREPEAT))
+		{
+			TheMessageStream->appendMessage(GameMessage::MSG_META_STOP);
+		}
+		disp = DESTROY_MESSAGE;
+		return;
+	}
+#endif
 
 	const Bool modStateRemoved = (keyType == MK_NONE) && (msg->getType() == GameMessage::MSG_RAW_KEY_UP);
 
@@ -702,6 +759,20 @@ void MetaEventTranslator::onKeyPressed(GameMessageDisposition &disp, Int systemK
 		if (!isMessageUsable(map->m_usableIn, map->m_meta))
 			continue;
 
+#ifdef RTS_ZEROHOUR
+		if (TheGlobalData->m_smartAttackMove && (keyModState & ~(SHIFT | ALT)) == 0 && TheHotKeyManager)
+		{
+			UnicodeString text;
+			text.concat(TheKeyboard->getPrintableKey((KeyDefType)keyType, 0));
+			AsciiString key;
+			key.translate(text);
+			if (key.isNotEmpty() && TheHotKeyManager->isHotKeyClaimed(key))
+			{
+				disp = KEEP_MESSAGE;
+				return;
+			}
+		}
+#endif
 		const Bool isMatchingKeyCombo = map->m_key == keyType && map->m_modState == keyModState;
 		const Bool isMatchingTransitionUp = map->m_transition == UP && (systemKeyState & KEY_STATE_UP) != 0;
 		const Bool isMatchingTransitionDown = map->m_transition == DOWN && (systemKeyState & KEY_STATE_DOWN) != 0;
@@ -727,8 +798,12 @@ void MetaEventTranslator::onKeyPressed(GameMessageDisposition &disp, Int systemK
 				// press and must keep its meta event. Without this a Ctrl combo whose base letter
 				// happens to sit on a visible button is swallowed: the meta event steps aside and
 				// HotKeyTranslator then rejects the modifiers, so the key does nothing at all.
-				if( (keyModState & ~SHIFT) == 0 &&
-						TheGlobalData && TheGlobalData->m_gridHotkeysEnabled && TheHotKeyManager )
+				Bool preferCommandHotkey = TheGlobalData && TheGlobalData->m_gridHotkeysEnabled;
+#if defined(RTS_ZEROHOUR)
+				preferCommandHotkey = preferCommandHotkey ||
+					(TheGlobalData && TheGlobalData->m_smartAttackMove && keyModState == SHIFT);
+#endif
+				if( (keyModState & ~SHIFT) == 0 && preferCommandHotkey && TheHotKeyManager )
 				{
 					WideChar wKey = TheKeyboard->getPrintableKey( (KeyDefType)keyType, 0 );
 					UnicodeString uKey;

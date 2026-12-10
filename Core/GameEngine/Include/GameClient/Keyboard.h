@@ -113,6 +113,9 @@ public:
 	Bool isCtrl();
 	Bool isKeyDown( KeyDefType key ) { return getKeyStateBit( key, KEY_STATE_DOWN ); }  ///< is this key currently held
 	Bool isAlt();
+#ifdef RTS_GAME_MCP
+	void setTestKeyState(KeyDefType key, Bool down) { setKeyStateData(key, down ? KEY_STATE_DOWN : KEY_STATE_UP); }
+#endif
 	Int getModifierFlags() { return m_modifiers; }
 
 	// access methods for key data

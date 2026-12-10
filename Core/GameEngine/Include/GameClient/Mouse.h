@@ -251,6 +251,9 @@ public:
 		REVERSE_MOVE,
 
 		// ***** dont forget to update CursorININames[] *****
+#ifdef RTS_ZEROHOUR
+		GUARD_LOCAL,
+#endif
 		NUM_MOUSE_CURSORS
 
 	};

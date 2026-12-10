@@ -27,6 +27,11 @@
 // Author: Michael S. Booth, February 2001
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#ifdef RTS_ZEROHOUR
+#include "GameClient/LocalCapture.h"
+#include "GameLogic/Module/SpecialAbilityUpdate.h"
+#include "GameClient/QueuedTargeting.h"
+#endif
 
 #include "stdlib.h"				// VC++ wants this here, or gives compile error...
 
@@ -55,6 +60,9 @@
 #include "Common/GameLOD.h"
 
 #include "GameClient/InGameUI.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/ArmySelection.h"
+#endif
 #include "GameClient/CommandXlat.h"
 #include "GameClient/DebugDisplay.h"
 #include "GameClient/Drawable.h"
@@ -1182,6 +1190,13 @@ GameMessage::Type CommandTranslator::issueMoveToLocationCommand( const Coord3D *
 				movemsg->appendObjectIDArgument( obj->getID() );
 			else
 				movemsg->appendLocationArgument( *pos );
+#ifdef RTS_ZEROHOUR
+			if (msgType == GameMessage::MSG_DO_ATTACKMOVETO)
+			{
+				movemsg->appendBooleanArgument(TheGlobalData->m_attackMode == AttackMode_Smart);
+				TheInGameUI->appendAttackMoveTarget(movemsg, TheMouse->getMouseStatus()->pos);
+			}
+#endif
 
 		}
 	}
@@ -1332,6 +1347,28 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 	Drawable* sourceDraw = ignoreSelObj ? ignoreSelObj->getDrawable() : TheInGameUI->getFirstSelectedDrawable();
 	ObjectID specificSource = ignoreSelObj ? ignoreSelObj->getID() : INVALID_ID;
 
+#ifdef RTS_ZEROHOUR
+	if (!target && QueuedTargeting::canQueue(command, pos) &&
+		(command->getOptions() & COMMAND_OPTION_NEED_OBJECT_TARGET))
+	{
+		msgType = GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION;
+		if (commandType == DO_COMMAND)
+		{
+			GameMessage *msg = TheMessageStream->appendMessage(msgType);
+			msg->appendIntegerArgument(command->getSpecialPowerTemplate()->getID());
+			msg->appendLocationArgument(*pos);
+			msg->appendRealArgument(INVALID_ANGLE);
+			msg->appendObjectIDArgument(INVALID_ID);
+			msg->appendIntegerArgument(command->getOptions());
+			msg->appendObjectIDArgument(specificSource);
+			if (LocalCapture::isCapture(command))
+			{
+				TheInGameUI->createAbilityHint(command, pos, nullptr);
+			}
+		}
+		return msgType;
+	}
+#endif
 	if( BitIsSet( command->getOptions(), COMMAND_OPTION_NEED_OBJECT_TARGET ) )
 	{
 		// OBJECT BASED SPECIAL
@@ -1485,6 +1522,12 @@ GameMessage::Type CommandTranslator::issueSpecialPowerCommand( const CommandButt
 
 
 
+#ifdef RTS_ZEROHOUR
+	if (commandType == DO_COMMAND && msgType != GameMessage::MSG_INVALID)
+	{
+		TheInGameUI->createAbilityHint(command, pos, target);
+	}
+#endif
 	return msgType;
 }
 
@@ -1610,11 +1653,22 @@ GameMessage::Type CommandTranslator::issueFireWeaponCommand( const CommandButton
 		{
 			GameMessage *msg;
 			msg = TheMessageStream->appendMessage( msgType );
+			#if defined(RTS_ZEROHOUR)
+			msg->appendIntegerArgument( command->getWeaponSlot() );
+			msg->appendIntegerArgument( command->getMaxShotsToFire() );
+			#else
 			DEBUG_ASSERTCRASH( (command->getSpecialPowerTemplate()), ("No Special Power Weapon here to 'do' with! ML"));
 			msg->appendIntegerArgument( command->getSpecialPowerTemplate()->getID() );
+			#endif
 		}
 	}
 
+#ifdef RTS_ZEROHOUR
+	if (commandType == DO_COMMAND && msgType != GameMessage::MSG_INVALID)
+	{
+		TheInGameUI->createAbilityHint(command, pos, target);
+	}
+#endif
 	return msgType;
 }
 
@@ -1949,8 +2003,17 @@ GameMessage::Type CommandTranslator::handleGuiCommand( const CommandButton *comm
 			break;
 	}
 
+#ifdef RTS_ZEROHOUR
+	currentlyValid = currentlyValid || queuedTarget;
+#endif
 	if( currentlyValid )
 	{
+#ifdef RTS_ZEROHOUR
+		if (type == DO_COMMAND && LocalCapture::isCapture(command) && draw)
+		{
+			draw->flashAsSelected();
+		}
+#endif
 		if( type == DO_COMMAND || type == EVALUATE_ONLY )
 		{
 			switch( command->getCommandType() )
@@ -3395,12 +3458,16 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			for( DrawableListCIt it = drawList->begin(); it != drawList->end(); ++it )
 			{
 				draw = *it;
-				if( selectAircraft && (draw->isAnyKindOf( disqualifyingKindofs ) || !draw->isKindOf( KINDOF_AIRCRAFT )) )
+                Bool excluded = draw->isAnyKindOf(disqualifyingKindofs);
+#ifdef RTS_ZEROHOUR
+                excluded = !matchesArmySelection(draw->getObject(), KindOfMaskType(), disqualifyingKindofs);
+#endif
+				if( selectAircraft && (excluded || !draw->isKindOf( KINDOF_AIRCRAFT )) )
 				{
 					TheInGameUI->deselectAllDrawables();
 					break;
 				}
-				else if( !selectAircraft && (draw->isAnyKindOf( disqualifyingKindofs ) || draw->isKindOf( KINDOF_STRUCTURE )) )
+				else if( !selectAircraft && (excluded || draw->isKindOf( KINDOF_STRUCTURE )) )
 				{
 					TheInGameUI->deselectAllDrawables();
 					break;
@@ -3483,6 +3550,13 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_STOP:
+#if defined(RTS_ZEROHOUR)
+			TheInGameUI->cancelQueuedQuickCast();
+			TheInGameUI->setGUICommand(nullptr);
+			TheInGameUI->placeBuildAvailable(nullptr, nullptr);
+			TheInGameUI->clearArmedMoveMode();
+			TheInGameUI->setPreventLeftClickDeselectionInAlternateMouseModeForOneClick(FALSE);
+#endif
 			// This message always works on the currently selected team
 			TheMessageStream->appendMessage(GameMessage::MSG_DO_STOP);
 
@@ -4568,7 +4642,7 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_BEGIN_WAYPOINTS:
 //			DEBUG_ASSERTCRASH( !TheInGameUI->isInWaypointMode(), ("Setting m_waypointMode but it's already set!") );
-			TheInGameUI->setWaypointMode( true );
+			TheInGameUI->setWaypointMode( !TheGlobalData->m_smartAttackMove );
 			break;
 
 		//-----------------------------------------------------------------------------------------
@@ -4768,12 +4842,14 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 			//a bug where you couldn't cancel the sneak attack mode via right click. This only happened when you
 			//didn't have anything selected which is possible via the shortcut bar. Normally, it would get deselected
 			//via the deselect drawable code.
+#ifndef RTS_ZEROHOUR
 			if( TheMouse->isClick(
 				m_rightMouseDownTimeMs, m_rightMouseUpTimeMs,
 				m_rightMouseDownAnchor, m_rightMouseUpAnchor) )
 			{
 				TheInGameUI->placeBuildAvailable( nullptr, nullptr );
 			}
+#endif
 
 			break;
 		}
@@ -4781,7 +4857,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_MOUSE_RIGHT_DOUBLE_CLICK:
 		{
-			if( TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove )
+			if( TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove
+			)
 			{
 				// create the message and append arguments for a guard location
 				Coord3D pos;
@@ -4856,7 +4933,8 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------
 		case GameMessage::MSG_MOUSE_LEFT_DOUBLE_CLICK:
 		{
-			if( !TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove )
+			if( !TheGlobalData->m_useAlternateMouse && TheGlobalData->m_doubleClickAttackMove
+			)
 			{
 				// create the message and append arguments for a guard location
 				Coord3D pos;
@@ -4900,7 +4978,11 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 												|| command->getCommandType() == GUICOMMANDMODE_CONVERT_TO_CARBOMB));
 
 			// in alternate mouse mode, this left click is only actioned here if we're firing a gui command
-			if ((TheGlobalData->m_useAlternateMouse) && (! isFiringGUICommand))
+			if (TheGlobalData->m_useAlternateMouse && !isFiringGUICommand
+#ifdef RTS_ZEROHOUR
+				&& !TheGlobalData->m_smartAttackMove
+#endif
+			)
 				break;
 
 			Bool isPoint = (msg->getArgument(0)->pixelRegion.height() == 0 && msg->getArgument(0)->pixelRegion.width() == 0);

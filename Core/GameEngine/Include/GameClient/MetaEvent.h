@@ -449,11 +449,17 @@ private:
 	enum { NUM_MOUSE_BUTTONS = 3 };
 	ICoord2D m_mouseDownPosition[NUM_MOUSE_BUTTONS];
 	Bool	m_nextUpShouldCreateDoubleClick[NUM_MOUSE_BUTTONS];
+#if defined(RTS_ZEROHOUR)
+	Bool m_mousePressValid[NUM_MOUSE_BUTTONS];
+#endif
 	Bool	m_middleDragged;	///< the middle button moved past the drag tolerance since it went down
 	UnsignedInt m_middleDownTime;
 	Real	m_wheelSpin;	///< wheel travel not yet spent on a whole notch
 
 public:
+#if defined(RTS_ZEROHOUR)
+	static void discardClickForRelease(const GameMessage *release);
+#endif
 	MetaEventTranslator();
 	virtual ~MetaEventTranslator() override;
 	virtual GameMessageDisposition translateGameMessage(const GameMessage *msg) override;

@@ -31,6 +31,20 @@
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#ifdef RTS_ZEROHOUR
+#include "GameClient/Keyboard.h"
+#include "GameClient/MetaEvent.h"
+#endif
+#ifdef RTS_ZEROHOUR
+#include "GameClient/CommandXlat.h"
+#include "GameClient/GameClient.h"
+#include "GameClient/SelectionInfo.h"
+#include "GameClient/SelectionXlat.h"
+#endif
+#ifdef RTS_ZEROHOUR
+#include "Common/GlobalData.h"
+#include "Common/OptionPreferences.h"
+#endif
 
 #include "Common/ActionManager.h"
 #include "Common/GameCommon.h"
@@ -67,8 +81,15 @@ PickAndPlayInfo::PickAndPlayInfo()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#ifdef RTS_ZEROHOUR
+Bool GUICommandTranslator::m_consumeRelease = FALSE;
+#endif
+
 GUICommandTranslator::GUICommandTranslator()
 {
+#ifdef RTS_ZEROHOUR
+	m_consumeRelease = FALSE;
+#endif
 
 }
 
@@ -154,6 +175,9 @@ static CommandStatus doFireWeaponCommand( const CommandButton *command, const IC
 		Object *target = validUnderCursor( mouse, command, PICK_TYPE_SELECTABLE );
 		ObjectID targetID = target ? target->getID() : INVALID_ID;
 		msg->appendObjectIDArgument( targetID );
+#ifdef RTS_ZEROHOUR
+		TheInGameUI->createAbilityHint(command, &world, target ? target->getDrawable() : nullptr);
+#endif
 	}
 	else if( BitIsSet( command->getOptions(), COMMAND_OPTION_NEED_OBJECT_TARGET ) )
 	{
@@ -178,6 +202,9 @@ static CommandStatus doFireWeaponCommand( const CommandButton *command, const IC
 			msg->appendIntegerArgument( command->getWeaponSlot() );
 			msg->appendObjectIDArgument( target->getID() );
 			msg->appendIntegerArgument( command->getMaxShotsToFire() );
+#ifdef RTS_ZEROHOUR
+			TheInGameUI->createAbilityHint(command, target->getPosition(), target->getDrawable());
+#endif
 
 		}
 
@@ -283,6 +310,10 @@ static CommandStatus doAttackMoveCommand( const CommandButton *command, const IC
 	// send the message to set the rally point
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACKMOVETO );
 	msg->appendLocationArgument( world );
+#ifdef RTS_ZEROHOUR
+	msg->appendBooleanArgument(TheGlobalData->m_attackMode == AttackMode_Smart);
+	TheInGameUI->appendAttackMoveTarget(msg, *mouse);
+#endif
 
 	// Play the unit voice response
 	pickAndPlayUnitVoiceResponse(TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_DO_ATTACKMOVETO);
@@ -389,6 +420,75 @@ GameMessageDisposition GUICommandTranslator::translateGameMessage(const GameMess
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
+#ifdef RTS_ZEROHOUR
+	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP && m_consumeRelease)
+	{
+		m_consumeRelease = FALSE;
+		MetaEventTranslator::discardClickForRelease(msg);
+		return DESTROY_MESSAGE;
+	}
+	if (msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN ||
+		msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK)
+	{
+		m_consumeRelease = FALSE;
+		if (TheSelectionTranslator)
+		{
+			TheSelectionTranslator->clearHeldTargetKey();
+		}
+		if (!TheInGameUI->getInputEnabled() || !TheInGameUI->isGameplayOverlayVisible())
+		{
+			return KEEP_MESSAGE;
+		}
+		const ICoord2D pixel = msg->getArgument(0)->pixel;
+		Bool commit = TheInGameUI->getGUICommand() != nullptr;
+		Coord3D position;
+		if (!commit && !TheGlobalData->m_useAlternateMouse &&
+			TheInGameUI->areSelectedObjectsControllable() &&
+			TheTacticalView->screenToTerrain(&pixel, &position))
+		{
+			Drawable *target = TheTacticalView->pickDrawable(&pixel, FALSE, (PickType)getPickTypesForContext(true));
+			const GameMessage::Type type = TheGameClient->evaluateContextCommand(target, &position, CommandTranslator::EVALUATE_ONLY);
+			// Resolved actions bypass selection dragging; ordinary selection and ground movement do not.
+			switch (type)
+			{
+				case GameMessage::MSG_DOCK:
+				case GameMessage::MSG_GET_REPAIRED:
+				case GameMessage::MSG_GET_HEALED:
+				case GameMessage::MSG_DO_REPAIR:
+				case GameMessage::MSG_RESUME_CONSTRUCTION:
+				case GameMessage::MSG_ENTER:
+				case GameMessage::MSG_DO_SMART_GARRISON:
+				case GameMessage::MSG_DO_SALVAGE:
+				case GameMessage::MSG_DO_ATTACK_OBJECT:
+				case GameMessage::MSG_DO_FORCE_ATTACK_OBJECT:
+				case GameMessage::MSG_DO_SPECIAL_POWER_AT_OBJECT:
+				case GameMessage::MSG_DO_SPECIAL_POWER_AT_LOCATION:
+				case GameMessage::MSG_DO_SPECIAL_POWER_AT_MULTIPLE_LOCATIONS:
+				case GameMessage::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION:
+					commit = TRUE;
+					break;
+				default:
+					break;
+			}
+		}
+		if (commit)
+		{
+			// A resolved click supersedes any held movement or attack command.
+			if (TheSelectionTranslator)
+			{
+				TheSelectionTranslator->cancelHeldCommand();
+				TheSelectionTranslator->setLeftMouseButton(FALSE);
+			}
+			IRegion2D point;
+			point.lo = point.hi = pixel;
+			GameMessage *click = TheMessageStream->insertMessage(GameMessage::MSG_MOUSE_LEFT_CLICK, const_cast<GameMessage *>(msg));
+			click->appendPixelRegionArgument(point);
+			click->appendIntegerArgument(msg->getArgument(1)->integer);
+			m_consumeRelease = TRUE;
+			return DESTROY_MESSAGE;
+		}
+	}
+#endif
 	// only pay attention to clicks in this translator if there is a pending GUI command
 	const CommandButton *command = TheInGameUI->getGUICommand();
 	if( command == nullptr )
