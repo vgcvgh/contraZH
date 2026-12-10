@@ -1,0 +1,36 @@
+--- a/data/ini/mappedimages/handcreated/glacommandbarpro.ini
++++ b/data/ini/mappedimages/handcreated/glacommandbarpro.ini
+@@ -12,3 +12,33 @@
+ 
+ End
+ 
++
++MappedImage GlaProCommandBarLeft
++
++  Texture = GlaCommandBarPro_2048_512.tga
++
++  TextureWidth = 2048
++
++  TextureHeight = 512
++
++  Coords = Left:0 Top:0 Right:1620 Bottom:512
++
++  Status = NONE
++
++End
++
++
++MappedImage GlaProCommandBarRight
++
++  Texture = GlaCommandBarPro_2048_512.tga
++
++  TextureWidth = 2048
++
++  TextureHeight = 512
++
++  Coords = Left:1620 Top:0 Right:1920 Bottom:512
++
++  Status = NONE
++
++End
++
