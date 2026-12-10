@@ -1332,9 +1332,141 @@ void AIUpdateInterface::friend_notifyStateMachineChanged()
 }
 
 //-------------------------------------------------------------------------------------------------
+void AIUpdateInterface::orderFiringPassengers(Object *victim, CommandSourceType commandSrc, Bool replaceTarget)
+{
+	Object *owner = getObject();
+	ContainModuleInterface *contain = owner->getContain();
+	if (!contain || !contain->isPassengerAllowedToFire() || owner->isEffectivelyDead() || isAiSuspendedByDisable())
+	{
+		return;
+	}
+	const ContainedItemsList *lists[2] = { contain->getContainedItemsList(), contain->getAddOnList() };
+	if (lists[1] == lists[0])
+	{
+		lists[1] = nullptr;
+	}
+	for (Int listIndex = 0; listIndex < 2; ++listIndex)
+	{
+		if (!lists[listIndex])
+		{
+			continue;
+		}
+		for (ContainedItemsList::const_iterator it = lists[listIndex]->begin(); it != lists[listIndex]->end(); ++it)
+		{
+			Object *passenger = *it;
+			AIUpdateInterface *ai = passenger ? passenger->getAI() : nullptr;
+			if (!ai || passenger->isEffectivelyDead() || ai->isAiSuspendedByDisable() ||
+				passenger->getControllingPlayer() != owner->getControllingPlayer() ||
+				!contain->isPassengerAllowedToFire(passenger->getID()))
+			{
+				continue;
+			}
+			const CanAttackResult result = victim ?
+				passenger->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, victim, commandSrc) : ATTACKRESULT_NOT_POSSIBLE;
+			if (result == ATTACKRESULT_POSSIBLE || result == ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+			{
+				// Reissuing the same attack would restart the passenger's aim sequence.
+				if (ai->getCurrentVictim() != victim || !ai->isAttacking())
+				{
+					ai->aiAttackObject(victim, NO_MAX_SHOTS_LIMIT, commandSrc);
+				}
+			}
+			else if (replaceTarget)
+			{
+				ai->aiIdle(commandSrc);
+			}
+			ai->orderFiringPassengers(victim, commandSrc, replaceTarget);
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool AIUpdateInterface::resumeMoveAttackTarget()
+{
+	if (m_moveAttackTargetID == INVALID_ID)
+	{
+		return FALSE;
+	}
+
+	Object *obj = getObject();
+	Object *target = TheGameLogic->findObjectByID(m_moveAttackTargetID);
+	if (!TheGlobalData->m_smartAttackMove || obj->isEffectivelyDead() || !target || target->isEffectivelyDead() || obj->getRelationship(target) != ENEMIES)
+	{
+		m_moveAttackTargetID = INVALID_ID;
+		return FALSE;
+	}
+
+	if (!isIdle() || getStateMachine()->isLocked() || m_executingWaypointQueue || m_queueForPathFrame != 0)
+	{
+		return FALSE;
+	}
+
+	m_moveAttackTargetID = INVALID_ID;
+	if (obj->isDisabled() || obj->testStatus(OBJECT_STATUS_IS_USING_ABILITY) || isFireSuppressedByHoldFire() || !obj->getControllingPlayer())
+	{
+		return FALSE;
+	}
+
+	PartitionFilterFreeOfFog visible(obj->getControllingPlayer()->getPlayerIndex());
+	PartitionFilterLineOfSight lineOfSight(obj);
+	if (!static_cast<PartitionFilter&>(visible).allow(target) ||
+		(TheAI->getAiData()->m_attackUsesLineOfSight && obj->isKindOf(KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT) && !lineOfSight.allow(target)))
+	{
+		return FALSE;
+	}
+
+	// Resuming must not undo a retreat by chasing the old enemy out of range.
+	if (obj->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, target, CMD_FROM_AI) == ATTACKRESULT_POSSIBLE)
+	{
+		aiAttackObject(target, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER);
+		return TRUE;
+	}
+	return FALSE;
+}
+
+//-------------------------------------------------------------------------------------------------
 /**
  * The "main loop" of the AI subsystem
  */
+Object *AIUpdateInterface::findRetaliationAircraft(const Object *current) const
+{
+	const Object *gun = getObject();
+	if ((current && current->isAirborneTarget()) || getMoveAttackTargetID() != INVALID_ID ||
+		!gun->getControllingPlayer() || gun->getControllingPlayer()->getPlayerType() != PLAYER_HUMAN)
+		return nullptr;
+
+	const Object *carrier = gun;
+	while (carrier->getContainedBy())
+		carrier = carrier->getContainedBy();
+	const AIUpdateInterface *orders = carrier->getAI();
+	if (!orders || orders->getMoveAttackTargetID() != INVALID_ID ||
+		(orders->getLastCommandSource() == CMD_FROM_PLAYER &&
+		 (orders->getAIStateType() == AI_ATTACK_OBJECT || orders->getAIStateType() == AI_FORCE_ATTACK_OBJECT ||
+		  orders->getAIStateType() == AI_ATTACK_POSITION)))
+		return nullptr;
+
+	const BodyModuleInterface *body = carrier->getBodyModule();
+	const UnsignedInt *hit = body ? body->getLastDamageTimestamp() : nullptr;
+	if (!hit || TheGameLogic->getFrame() - *hit > LOGICFRAMES_PER_SECOND)
+		return nullptr;
+
+	const DamageInfo *damage = body->getLastDamageInfo();
+	Object *attacker = damage ? TheGameLogic->findObjectByID(damage->in.m_sourceID) : nullptr;
+	if (!attacker || !attacker->isAirborneTarget() || !canTrackVisibleTarget(attacker) ||
+		gun->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, attacker, CMD_FROM_AI) != ATTACKRESULT_POSSIBLE)
+		return nullptr;
+
+	// Only switch the weapon platform that can engage. An AA passenger need not redirect a tank cannon.
+	for (Int i = 0; i < WEAPONSLOT_COUNT; ++i)
+	{
+		Weapon *weapon = gun->getWeaponInWeaponSlot((WeaponSlotType)i);
+		if (weapon && (weapon->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) &&
+			weapon->isWithinAttackRange(gun, attacker) && weapon->estimateWeaponDamage(gun, attacker) > 0.0f)
+			return attacker;
+	}
+	return nullptr;
+}
+
 DECLARE_PERF_TIMER(AIUpdateInterface_update)
 UpdateSleepTime AIUpdateInterface::update()
 {

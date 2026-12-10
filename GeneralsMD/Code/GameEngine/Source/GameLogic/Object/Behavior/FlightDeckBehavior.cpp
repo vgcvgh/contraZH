@@ -1419,6 +1419,7 @@ void FlightDeckBehavior::aiDoCommand(const AICommandParms* parms)
 				propagateOrdersToPlanes();
 				break;
 			case AICMD_ATTACKMOVE_TO_POSITION:
+			case AICMD_SMART_ATTACKMOVE_TO_POSITION:
 				m_designatedTarget = INVALID_ID;
 				m_designatedPosition.set( parms->m_pos );
 				m_designatedCommand = parms->m_cmd;
@@ -1471,6 +1472,7 @@ Bool FlightDeckBehavior::hasTakeoffOrders()
 			return TRUE;
 
 		case AICMD_ATTACKMOVE_TO_POSITION:
+		case AICMD_SMART_ATTACKMOVE_TO_POSITION:
 			return TRUE;
 
 		case AICMD_FORCE_ATTACK_OBJECT:
@@ -1513,7 +1515,10 @@ void FlightDeckBehavior::propagateOrderToSpecificPlane( Object *jet )
 					ai->aiForceAttackObject( target, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
 					break;
 				case AICMD_ATTACKMOVE_TO_POSITION:
-					ai->aiAttackMoveToPosition( &m_designatedPosition, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+				case AICMD_SMART_ATTACKMOVE_TO_POSITION:
+					ai->aiAttackMoveToPosition(&m_designatedPosition, NO_MAX_SHOTS_LIMIT,
+						CMD_FROM_AI,
+						m_designatedCommand == AICMD_SMART_ATTACKMOVE_TO_POSITION ? &m_designatedPosition : nullptr);
 					break;
 				case AICMD_IDLE:
 					ai->aiEnter( getObject(), CMD_FROM_AI );

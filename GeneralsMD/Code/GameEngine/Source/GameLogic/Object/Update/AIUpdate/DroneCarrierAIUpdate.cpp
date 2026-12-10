@@ -556,8 +556,11 @@ void DroneCarrierAIUpdate::propagateOrderToSpecificDrone(Object* drone)
 				}
 				break;
 			case AICMD_ATTACKMOVE_TO_POSITION:
+			case AICMD_SMART_ATTACKMOVE_TO_POSITION:
 				if (!contained) {
-					ai->aiAttackMoveToPosition(&m_designatedPosition, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI);
+					ai->aiAttackMoveToPosition(&m_designatedPosition, NO_MAX_SHOTS_LIMIT,
+						CMD_FROM_AI,
+						m_designatedCommand == AICMD_SMART_ATTACKMOVE_TO_POSITION ? &m_designatedPosition : nullptr);
 				}
 				else
 				{
@@ -634,6 +637,7 @@ void DroneCarrierAIUpdate::aiDoCommand(const AICommandParms* parms)
 			m_designatedCommand = parms->m_cmd;
 			break;
 		case AICMD_ATTACKMOVE_TO_POSITION:
+		case AICMD_SMART_ATTACKMOVE_TO_POSITION:
 			m_designatedTarget = INVALID_ID;
 			m_designatedPosition.set(parms->m_pos);
 			m_designatedCommand = parms->m_cmd;
@@ -715,6 +719,7 @@ UpdateSleepTime DroneCarrierAIUpdate::update()
 				case AICMD_FORCE_ATTACK_OBJECT:
 				case AICMD_ATTACK_OBJECT:
 				case AICMD_ATTACKMOVE_TO_POSITION:
+				case AICMD_SMART_ATTACKMOVE_TO_POSITION:
 					propagateOrdersToDrones();
 					break;
 				default:

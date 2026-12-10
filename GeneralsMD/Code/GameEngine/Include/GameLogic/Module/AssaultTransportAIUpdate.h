@@ -117,6 +117,7 @@ protected:
 	UnsignedInt				m_framesRemaining;
 	Int								m_currentMembers;
 	Bool							m_isAttackMove;
+	Bool m_attackMoveTargetsCursor;
 	Bool							m_isAttackObject;
 	Bool							m_newOccupantsAreNewMembers;
 };
