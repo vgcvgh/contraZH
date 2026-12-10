@@ -30,6 +30,10 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#ifdef RTS_ZEROHOUR
+#include "Common/GlobalData.h"
+#include "Common/OptionPreferences.h"
+#endif
 
 #include "Common/GameUtility.h"
 #include "Common/NameKeyGenerator.h"
@@ -285,6 +289,9 @@ WindowMsgHandledType LeftHUDInput( GameWindow *window, UnsignedInt msg,
 
 					GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACKMOVETO );
 					msg->appendLocationArgument( world );
+#ifdef RTS_ZEROHOUR
+					msg->appendBooleanArgument(TheGlobalData->m_attackMode == AttackMode_Smart);
+#endif
 
 					// Play the unit voice response
 					pickAndPlayUnitVoiceResponse(TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_DO_ATTACKMOVETO);
