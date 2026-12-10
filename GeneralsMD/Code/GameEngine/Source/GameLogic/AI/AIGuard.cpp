@@ -463,6 +463,16 @@ StateReturnType AIGuardInnerState::update()
 			m_exitConditions.m_center = *targetToGuard->getPosition();
 		}
 
+		Object *attacker = getMachineOwner()->getAI()->findRetaliationAircraft(m_attackState->getMachineGoalObject());
+		if (attacker && ThePartitionManager->getDistanceSquared(attacker, &m_exitConditions.m_center, FROM_CENTER_2D) <= m_exitConditions.m_radiusSqr)
+		{
+			m_attackState->onExit(EXIT_NORMAL);
+			deleteInstance(m_attackState);
+			m_attackState = nullptr;
+			getGuardMachine()->setNemesisID(attacker->getID());
+			return startAttackOnNemesis();
+		}
+
 		StateReturnType returnVal = m_attackState->update();
 		if (returnVal == STATE_CONTINUE || IS_STATE_SLEEP(returnVal))
 		{
