@@ -30,6 +30,9 @@
 #pragma once
 
 // USER INCLUDES //////////////////////////////////////////////////////////////////////////////////
+#include <map>
+#include <set>
+#include <list>
 #include "Common/AudioEventRTS.h"
 #include "Common/GameType.h"
 #include "Common/Overridable.h"
@@ -41,6 +44,9 @@
 
 // FORWARD REFERENCES /////////////////////////////////////////////////////////////////////////////
 class Drawable;
+#ifdef RTS_GAME_MCP
+class McpJson;
+#endif
 class GameWindow;
 class Image;
 class Object;
@@ -106,6 +112,9 @@ enum CommandOption CPP_11(: Int)
 	FORMATION_LAUNCH						= 0x01000000, // code-only: jumpjet group launch, keep formation offset instead of random scatter.
 	NEED_N_TARGET_POS						= 0x02000000, // command needs the user to select N target positions (NumberOfTargets); only the final click commits (chronosphere = 2).
 	SKIP_CLEAR_PATH_CHECK				= 0x04000000, // SPECIAL_POWER_CONSTRUCT placement does not require the unit to be able to path to the spot
+#if RTS_ZEROHOUR
+	REQUIRES_POWER						= 0x08000000, // this button requires sufficient player power
+#endif
 };
 
 #ifdef DEFINE_COMMAND_OPTION_NAMES
@@ -142,6 +151,9 @@ static const char *const TheCommandOptionNames[] =
 	"FORMATION_LAUNCH",
 	"NEED_N_TARGET_POS",
 	"SKIP_CLEAR_PATH_CHECK",
+#if RTS_ZEROHOUR
+	"REQUIRES_POWER",
+#endif
 
 	nullptr
 };
@@ -741,6 +753,12 @@ public:
 
 	/// mark the UI as dirty so the context of everything is re-evaluated
 	void markUIDirty();
+#ifdef RTS_ZEROHOUR
+	void previewRallyPoint(const Coord3D *position, Object *target = nullptr);
+	Bool getDisplayedRallyPoint(Object *source, Coord3D &position, Object *&target);
+	void updateRallyPointDisplay();
+	Bool hasSelectedTunnel() const;
+#endif
 
 	/// a drawable has just become selected
 	void onDrawableSelected( Drawable *draw );
@@ -771,12 +789,18 @@ public:
 	// whole group stays selected; right click drops the cameo's units from the selection and
 	// double click, or Ctrl+Shift click, keeps only them.
 	void processSmartSelectionClick( GameWindow *button, Bool rightClick );
+#ifdef RTS_ZEROHOUR
+	Bool cancelProductionCameo(GameWindow *button, Int x, Int y);
+#endif
 	void smartSelectionCycle( Int direction );
 	const ThingTemplate *getSmartSelectionFocusTemplate() const;
 	ObjectID getSmartSelectionFocusObject() const;
 	Drawable *getSmartSelectionFocusDrawable() const;
 	Bool isSmartSelectionFocused( const Object *obj ) const;
 	Bool isIndexSmartSelectionFocused( Int groupIndex ) const;
+#ifdef RTS_ZEROHOUR
+	Bool usesRightSelectionGrid() const;
+#endif
 	/// ShigureUi 15/9/2026 sent a message once smart selection focus changed, so following commands can choose to act on the focused object or type alone, or not
 	void updateFocusGroup();
 	/// a cameo in the command group row selects its hotkey squad
@@ -789,6 +813,7 @@ public:
 
 	/// find existing command button if present
 	const CommandButton *findCommandButton( const AsciiString& name );
+	Int getCommandCountdownSeconds( const CommandButton *command, Object *obj ) const;
 
 	/// find existing command set
 	const CommandSet *findCommandSet( const AsciiString& name );
@@ -969,6 +994,8 @@ protected:
 
 	// the following methods are for the smart selection row and the command group row under it
 	GameWindow *createCameoRow( GameWinSystemFunc systemFunc, Int slotCount, Bool rightClick, GameWindow **buttons );
+	GameWindow *createCameoButton( GameWindow *parent, Int index, Bool rightClick );
+	Int getSmartSelectionCapacity() const;
 	static const Image *getCameoImage( const ThingTemplate *thingTemplate );
 	Int getCameoRowWidth( Int cameoCount ) const;
 	void initSmartSelectionBar( const ICoord2D &commandButtonSize );
@@ -976,6 +1003,17 @@ protected:
 	void resetSmartSelection();
 	void populateSmartSelection();
 	void updateSmartSelection();
+#ifdef RTS_ZEROHOUR
+	void updateTunnelModeButton();
+	struct RallyPreview
+	{
+		Coord3D position;
+		ObjectID target;
+		UnsignedInt frame;
+	};
+	std::map<ObjectID, RallyPreview> m_rallyPreviews;
+	std::set<DrawableID> m_rallyTargetDrawables;
+#endif
 	void refreshSmartSelectionButtons();
 	void smartSelectionFocus( Int groupIndex );
 	void smartSelectionRemove( Int groupIndex, Bool keepGroup );
@@ -1077,7 +1115,11 @@ protected:
 	std::vector<SmartSelectionGroup> m_smartSelectionGroups;	///< one per type in a mixed selection, one per object otherwise
 	GameWindow *m_smartSelectionParent;												///< top level container for the row, created in code
 	GameWindow *m_smartSelectionMoneyWindow;									///< the money display the row must not run into
+#ifdef RTS_ZEROHOUR
+	std::vector<GameWindow *> m_smartSelectionButtons;
+#else
 	GameWindow *m_smartSelectionButtons[ MAX_SMART_SELECTION_BUTTONS ];
+#endif
 	ICoord2D m_smartSelectionButtonSize;
 	Int m_smartSelectionActive;																///< cameo whose command set the bar shows, or -1 for the common set
 	std::vector<ObjectID> m_sentFocusGroup;										///< focus group last sent to the logic side, to skip an unchanged resend
@@ -1136,6 +1178,22 @@ protected:
 
 	};
 	QueueEntry m_queueData[ MAX_BUILD_QUEUE_BUTTONS ];	///< what the build queue represents
+#ifdef RTS_ZEROHOUR
+	struct PendingProductionCancel
+	{
+		ObjectID producer;
+		ProductionID productionID;
+		const UpgradeTemplate *upgrade;
+		UnsignedInt frame;
+	};
+	std::vector<PendingProductionCancel> m_pendingProductionCancels;
+	Bool isProductionCancelPending(Object *producer, const ProductionEntry *entry) const;
+	void previewProductionCancel(const std::list<Drawable *> &factories, Object *producer, ProductionID id, const ThingTemplate *thing,
+		const UpgradeTemplate *upgrade, Bool all);
+public:
+	void updatePendingProductionCancels();
+private:
+#endif
 
 	//cameo flash
 	Bool m_flash;                                       ///< tells update whether or not to check for flash
@@ -1163,6 +1221,25 @@ public:
 	Bool getShowBuildTooltipLayout(){return m_showBuildToolTipLayout;	}
 	void populateBuildTooltipLayout( const CommandButton *commandButton, GameWindow *tooltipWin = nullptr );
 	void repopulateBuildTooltipLayout();
+#ifdef RTS_ZEROHOUR
+	void getCameoObjects(GameWindow *window, std::vector<Object *> &objects) const;
+	const ProductionEntry *nextVisibleProduction(Object *producer, const ProductionEntry *entry) const;
+	void drawCameoStatusOverlays();
+	Bool isTunnelAutoExitButtonActive(GameWindow *window) const;
+	void updateLocalPortraitTooltip();
+	void updateLocalTooltipAt(const ICoord2D &mouse, UnsignedInt now);
+	void showLocalTooltip(GameWindow *window, UnsignedInt now);
+	void drawLocalTooltipAboveHUD();
+#ifdef RTS_GAME_MCP
+	McpJson inspectCameoLayout();
+	McpJson inspectUnitShortcutCountdown(const AsciiString &name);
+	McpJson inspectLocalTooltipHover(const CommandButton *command);
+	McpJson inspectLocalPromotionsTooltip(Int slot, Bool preview);
+	McpJson inspectLocalTooltip(const CommandButton *command, Object *source, Bool preview);
+#endif
+	Bool resolveLocalTooltip(GameWindow *window, const CommandButton *&command,
+		const ThingTemplate *&thing, const UpgradeTemplate *&upgrade) const;
+#endif
 private:
 
 

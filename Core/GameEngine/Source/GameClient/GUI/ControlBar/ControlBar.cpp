@@ -55,6 +55,13 @@
 
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
+#ifdef RTS_ZEROHOUR
+#include "GameLogic/Weapon.h"
+#include "GameClient/RallyPreviewFoundation.h"
+#ifdef RTS_GAME_MCP
+#include "Common/McpJson.h"
+#endif
+#endif
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/OCLUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -1005,8 +1012,14 @@ ControlBar::ControlBar()
 	m_specialPowerShortcutParent = nullptr;
 	m_specialPowerLayout = nullptr;
 	m_smartSelectionParent = nullptr;
+#ifdef RTS_ZEROHOUR
+	m_rallyPreviews.clear();
+#endif
 	m_smartSelectionMoneyWindow = nullptr;
-	for( i = 0; i < MAX_SMART_SELECTION_BUTTONS; i++ )
+#ifdef RTS_ZEROHOUR
+	m_smartSelectionButtons.resize( MAX_SMART_SELECTION_BUTTONS, nullptr );
+#endif
+	for( i = 0; i < getSmartSelectionCapacity(); i++ )
 	{
 		m_smartSelectionButtons[i] = nullptr;
 	}
@@ -1025,7 +1038,7 @@ ControlBar::ControlBar()
 	m_rightHUDWindow = nullptr;
 	m_rightHUDCameoWindow = nullptr;
 	for( i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
-		m_rightHUDUpgradeCameos[i];
+		m_rightHUDUpgradeCameos[i] = nullptr;
 	m_rightHUDUnitSelectParent = nullptr;
 	m_communicatorButton = nullptr;
 	m_currentSelectedDrawable = nullptr;
@@ -1287,6 +1300,12 @@ void ControlBar::init()
 
 		id = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:CameoWindow" );
 		m_rightHUDCameoWindow = TheWindowManager->winGetWindowFromId( nullptr, id );
+#ifdef RTS_ZEROHOUR
+		if (TheGlobalData->m_smartAttackMove && m_rightHUDCameoWindow)
+		{
+			m_rightHUDCameoWindow->winSetTooltipFunc(commandButtonTooltip);
+		}
+#endif
 		for( i = 0; i < MAX_RIGHT_HUD_UPGRADE_CAMEOS; i++ )
 		{
 			windowName.format( "ControlBar.wnd:UnitUpgrade%d", i+1 );
@@ -1295,6 +1314,12 @@ void ControlBar::init()
 				TheWindowManager->winGetWindowFromId( m_rightHUDWindow, id );
 			if (m_rightHUDUpgradeCameos[i] != nullptr) {
 				m_rightHUDUpgradeCameos[i]->winSetStatus(WIN_STATUS_USE_OVERLAY_STATES);
+#ifdef RTS_ZEROHOUR
+			if (TheGlobalData->m_smartAttackMove)
+			{
+				m_rightHUDUpgradeCameos[i]->winSetTooltipFunc(commandButtonTooltip);
+			}
+#endif
 			}
 		}
 
@@ -1417,6 +1442,10 @@ void ControlBar::reset()
 	m_sentFocusGroup.clear();
 	// do not destroy the rally drawables, they get destroyed with everything else during a reset
 	m_rallyPointDrawableIDs.clear();
+#ifdef RTS_ZEROHOUR
+	m_rallyPreviews.clear();
+	m_rallyTargetDrawables.clear();
+#endif
 	if(m_radarAttackGlowWindow)
 		m_radarAttackGlowWindow->winEnable(TRUE);
 	m_radarAttackGlowOn = FALSE;
@@ -1498,6 +1527,9 @@ void ControlBar::reset()
 	m_genStarFlash = TRUE;
 
 	m_multiSelectQueueCache.clear();
+#ifdef RTS_ZEROHOUR
+	m_pendingProductionCancels.clear();
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -1508,6 +1540,9 @@ void ControlBar::update()
 {
 	if (TheGlobalData->m_headless)
 		return;
+#ifdef RTS_ZEROHOUR
+	updatePendingProductionCancels();
+#endif
 	getStarImage();
 	updateRadarAttackGlow();
 	if(m_controlBarSchemeManager)
@@ -1581,11 +1616,9 @@ void ControlBar::update()
 		Object* obj = drawToEvaluateFor ? drawToEvaluateFor->getObject() : nullptr;
 		setPortraitByObject(obj);
 
-		const Coord3D* exitPosition = nullptr;
-		if (obj && obj->getControllingPlayer() == getCurrentlyViewedPlayer() && obj->getObjectExitInterface())
-			exitPosition = obj->getObjectExitInterface()->getRallyPoint();
-
-		showRallyPoint(exitPosition);
+#ifdef RTS_ZEROHOUR
+		updateRallyPointDisplay();
+#endif
 		return;
 	}
 
@@ -1643,6 +1676,9 @@ void ControlBar::update()
 
 	// before the per context early outs below, the row lives outside every context
 	updateSmartSelection();
+#ifdef RTS_ZEROHOUR
+	updateRallyPointDisplay();
+#endif
 
 	// enable/disable the beacon button depending on if the max has been reached
 	if (ThePlayerList && ThePlayerList->getLocalPlayer() && ThePlayerList->getLocalPlayer()->getPlayerTemplate())
@@ -1737,6 +1773,10 @@ void ControlBar::update()
 	}
 
 
+
+#ifdef RTS_ZEROHOUR
+	updateTunnelModeButton();
+#endif
 
 }
 
@@ -2373,7 +2413,11 @@ void ControlBar::switchToContext( ControlBarContext context, Drawable *draw )
 			{
 				ProductionUpdateInterface *pu = obj->getProductionUpdateInterface();
 
+#ifdef RTS_ZEROHOUR
+				if( pu && nextVisibleProduction(obj, nullptr) && !usesRightSelectionGrid() )
+#else
 				if( pu && pu->firstProduction() != nullptr )
+#endif
 				{
 
 					m_contextParent[ CP_BUILD_QUEUE ]->winHide( FALSE );
@@ -2871,6 +2915,12 @@ void ControlBar::setControlCommand( const AsciiString& buttonWindowName, GameWin
 //-------------------------------------------------------------------------------------------------
 void ControlBar::setPortraitByImage( const Image *image )
 {
+#ifdef RTS_ZEROHOUR
+	if (usesRightSelectionGrid())
+	{
+		image = nullptr;
+	}
+#endif
 
 	if( image )
 	{
@@ -2904,6 +2954,12 @@ void ControlBar::setPortraitByImage( const Image *image )
 //-------------------------------------------------------------------------------------------------
 void ControlBar::setPortraitByObject( Object *obj )
 {
+#ifdef RTS_ZEROHOUR
+	if (usesRightSelectionGrid())
+	{
+		obj = nullptr;
+	}
+#endif
 
 	if( obj )
 	{
@@ -2970,6 +3026,12 @@ void ControlBar::setPortraitByObject( Object *obj )
 
 			m_rightHUDUpgradeCameos[i]->winHide(FALSE);
 			m_rightHUDUpgradeCameos[i]->winSetEnabledImage( 0, ut->getButtonImage() );
+#ifdef RTS_ZEROHOUR
+			if (TheGlobalData->m_smartAttackMove)
+			{
+				m_rightHUDUpgradeCameos[i]->winSetTooltipFunc(commandButtonTooltip);
+			}
+#endif
 			if( obj->hasUpgrade(ut) )
 			{
 				//Object level upgrades
@@ -3404,6 +3466,7 @@ void ControlBar::updateRightHUDImage( const Image *image )
 	if(!m_rightHUDWindow || !image)
 		return;
 	m_rightHUDWindow->winSetEnabledImage(0, image);
+
 
 }
 
@@ -4084,6 +4147,50 @@ Bool ControlBar::canShowSpecialPowerShortcut() const
 }
 
 //-------------------------------------------------------------------------------------------------
+#ifdef RTS_ZEROHOUR
+struct UnitShortcutReload
+{
+	const ThingTemplate *thing;
+	Object *object;
+	const CommandButton *fireCommand;
+	UnsignedInt readyFrame;
+	UnitShortcutReload(const ThingTemplate *t) : thing(t), object(nullptr), fireCommand(nullptr), readyFrame(FOREVER) {}
+};
+
+static void findUnitShortcutReload(Object *object, void *context)
+{
+	UnitShortcutReload *result = (UnitShortcutReload *)context;
+	if (!result->thing || !result->thing->isEquivalentTo(object->getTemplate()) ||
+		object->isEffectivelyDead() || object->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) ||
+		object->testStatus(OBJECT_STATUS_SOLD))
+	{
+		return;
+	}
+	const CommandSet *set = TheControlBar->findCommandSet(object->getCommandSetString());
+	for (Int i = 0; set && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *button = set->getCommandButton(i);
+		if (!button || button->getCommandType() != GUI_COMMAND_FIRE_WEAPON)
+		{
+			continue;
+		}
+		const Weapon *weapon = object->getWeaponInWeaponSlot(button->getWeaponSlot());
+		if (!weapon)
+		{
+			continue;
+		}
+		const UnsignedInt ready = weapon->getStatus() == RELOADING_CLIP ? weapon->getPossibleNextShotFrame() : 0;
+		if (!result->object || ready < result->readyFrame)
+		{
+			result->object = object;
+			result->fireCommand = button;
+			result->readyFrame = ready;
+		}
+		break;
+	}
+}
+#endif
+
 void ControlBar::updateSpecialPowerShortcut()
 {
 	if(!m_specialPowerShortcutParent || !m_specialPowerShortcutButtons
@@ -4152,6 +4259,14 @@ void ControlBar::updateSpecialPowerShortcut()
 		}
 		else if( command->getCommandType() == GUI_COMMAND_SELECT_ALL_UNITS_OF_TYPE )
 		{
+#ifdef RTS_ZEROHOUR
+			PushButtonData *data = (PushButtonData *)win->winGetUserData();
+			if (data)
+			{
+				data->countdownSeconds = -1;
+				data->drawClock = NO_CLOCK;
+			}
+#endif
 			availability = COMMAND_HIDDEN;
 			Object *obj = ThePlayerList->getLocalPlayer()->findAnyExistingObjectWithThingTemplate( command->getThingTemplate() );
 			if( obj )
@@ -4181,6 +4296,23 @@ void ControlBar::updateSpecialPowerShortcut()
 						}
 					}
 				}
+#ifdef RTS_ZEROHOUR
+				else if (TheGlobalData->m_smartAttackMove && TheInGameUI->isGameplayOverlayVisible())
+				{
+					UnitShortcutReload reload(command->getThingTemplate());
+					ThePlayerList->getLocalPlayer()->iterateObjects(findUnitShortcutReload, &reload);
+					const Int seconds = getCommandCountdownSeconds(reload.fireCommand, reload.object);
+					if (seconds > 0)
+					{
+						const Weapon *weapon = reload.object->getWeaponInWeaponSlot(reload.fireCommand->getWeaponSlot());
+						GadgetButtonDrawInverseClock(win, weapon->getPercentReadyToFire() * 100.0f, m_buildUpClockColor);
+						if (TheGlobalData->m_buildTimerDisplayMode != BuildTimerDisplayMode_None)
+						{
+							GadgetButtonDrawCountdown(win, seconds);
+						}
+					}
+				}
+#endif
 			}
 		}
 
@@ -4209,6 +4341,35 @@ void ControlBar::updateSpecialPowerShortcut()
 }
 
 //-------------------------------------------------------------------------------------------------
+#if defined(RTS_ZEROHOUR) && defined(RTS_GAME_MCP)
+McpJson ControlBar::inspectUnitShortcutCountdown(const AsciiString &name)
+{
+	updateSpecialPowerShortcut();
+	for (Int i = 0; i < m_currentlyUsedSpecialPowersButtons; ++i)
+	{
+		GameWindow *win = m_specialPowerShortcutButtons[i];
+		const CommandButton *command = win ? (const CommandButton *)GadgetButtonGetData(win) : nullptr;
+		if (!command || command->getName() != name)
+		{
+			continue;
+		}
+		UnitShortcutReload reload(command->getThingTemplate());
+		ThePlayerList->getLocalPlayer()->iterateObjects(findUnitShortcutReload, &reload);
+		PushButtonData *data = (PushButtonData *)win->winGetUserData();
+		Int x, y, w, h;
+		win->winGetScreenPosition(&x, &y);
+		win->winGetSize(&w, &h);
+		return McpJson::makeObject().set("found", true).set("object", reload.object ? (Int)reload.object->getID() : 0)
+			.set("fire_command", reload.fireCommand ? reload.fireCommand->getName().str() : "")
+			.set("source_seconds", getCommandCountdownSeconds(reload.fireCommand, reload.object))
+			.set("shortcut_seconds", data ? data->countdownSeconds : -1)
+			.set("shortcut_clock", data ? data->drawClock : 0).set("enabled", (win->winGetStatus() & WIN_STATUS_ENABLED) != 0)
+			.set("visible", !TheWindowManager->isHidden(win)).set("x", x).set("y", y).set("width", w).set("height", h);
+	}
+	return McpJson::makeObject().set("found", false);
+}
+#endif
+
 void ControlBar::drawSpecialPowerShortcutMultiplierText()
 {
 	for( Int i = 0; i < m_currentlyUsedSpecialPowersButtons; i++ )

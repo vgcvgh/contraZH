@@ -84,6 +84,21 @@ void W3DLeftHUDDraw( GameWindow *window, WinInstanceData *instData )
 		TheRadar->draw( pos.x + 1, pos.y + 1, size.x - 2, size.y - 2 );
 
 	}
+#ifdef RTS_ZEROHOUR
+	else if (window->winGetEnabledImage(0))
+	{
+		ICoord2D pos, size;
+		window->winGetScreenPosition(&pos.x, &pos.y);
+		window->winGetSize(&size.x, &size.y);
+		const Image *image = window->winGetEnabledImage(0);
+		const Real scale = __min((Real)(size.x - 2) / __max(1, image->getImageWidth()),
+			(Real)(size.y - 2) / __max(1, image->getImageHeight()));
+		const Int width = (Int)(image->getImageWidth() * scale);
+		const Int height = (Int)(image->getImageHeight() * scale);
+		const Int x = pos.x + (size.x - width) / 2, y = pos.y + (size.y - height) / 2;
+		TheDisplay->drawImage(image, x, y, x + width, y + height);
+	}
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------

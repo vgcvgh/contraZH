@@ -64,6 +64,10 @@ public:
 	virtual void reset() override;		///< Reset
 	//-----------------------------------------------------------------------------------------------
 
+#ifdef RTS_GAME_MCP
+	virtual void previewOrderFeedback(Int kind, const Coord3D &position, Bool targeting) override;
+	virtual void inspectOrderFeedback(Real &age, Real &angle, Int &visible, Bool &guard) const override;
+#endif
 	virtual void draw() override; ///< Render the in-game user interface
 
 protected:
@@ -78,12 +82,23 @@ protected:
 
 	virtual void drawSelectionRegion();			///< draw the selection region on screen
 	virtual void drawMoveHints( View *view );			///< draw move hint visual feedback
+	void highlightAttackMoveTarget(View *view);
 	virtual void drawAttackHints( View *view );		///< draw attack hint visual feedback
 	virtual void drawPlaceAngle( View *view ); 		///< draw place building angle if needed
 	void drawActionLines();												///< a line from each selected unit to where its order sends it
 
 	RenderObjClass *m_moveHintRenderObj[ MAX_MOVE_HINTS ];
+	Int m_moveHintModelKind[ MAX_MOVE_HINTS ];
+	UnsignedInt m_moveHintVisualFrame[ MAX_MOVE_HINTS ];
 	HAnimClass		 *m_moveHintAnim[ MAX_MOVE_HINTS ];
+	Real m_renderedHintAge, m_renderedHintAngle;
+	RenderObjClass *m_guardPreview;
+	RenderObjClass *m_guardClickSymbol;
+	void drawGuardPreview(View *view);
+#ifdef RTS_GAME_MCP
+	Coord3D m_testGuardPosition;
+	UnsignedInt m_testGuardUntil;
+#endif
 	RenderObjClass *m_buildingPlacementAnchor;
 	RenderObjClass *m_buildingPlacementArrow;
 

@@ -41,6 +41,7 @@
 #include "Common/UnicodeString.h"
 #include "GameClient/DisplayString.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OrderFeedback.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/View.h"
 
@@ -600,8 +601,20 @@ public:  // ********************************************************************
 	// interface for graphical "hints" which provide visual feedback for user-interface commands
 	virtual void beginAreaSelectHint( const GameMessage *msg );	///< Used by HintSpy. An area selection is occurring, start graphical "hint"
 	virtual void endAreaSelectHint( const GameMessage *msg );		///< Used by HintSpy. An area selection had occurred, finish graphical "hint"
+	void clearGroundClickHints();
+#ifdef RTS_GAME_MCP
+	void previewAbilityRadius(const CommandButton *command, const Coord3D &position, Bool confirm);
+	Real inspectAbilityRadius() const { return m_curRadiusCursor.isEmpty() ? 0.0f : m_curRcRadiusOverride; }
+	virtual void previewOrderFeedback(Int kind, const Coord3D &position, Bool targeting) {}
+	virtual void inspectOrderFeedback(Real &age, Real &angle, Int &visible, Bool &guard) const {}
+#endif
+	void createGuardHint(const GameMessage *msg);
+	void createCaptureHint(const GameMessage *msg);
 	virtual void createMoveHint( const GameMessage *msg );			///< A move command has occurred, start graphical "hint"
+	void appendAttackMoveTarget(GameMessage *msg, const ICoord2D &pixel);
+	void highlightAttackBuilding(Drawable *draw, UnsignedInt decayFrames);
 	virtual void createAttackHint( const GameMessage *msg );		///< An attack command has occurred, start graphical "hint"
+	void createAbilityHint(const CommandButton *command, const Coord3D *position, Drawable *target);
 	virtual void createForceAttackHint( const GameMessage *msg );		///< A force attack command has occurred, start graphical "hint"
 
 	virtual void createMouseoverHint( const GameMessage *msg );	///< An object is mouse hovered over, start hint if any
@@ -689,6 +702,9 @@ public:  // ********************************************************************
 	virtual void preDraw();														///< Logic which needs to occur before the UI renders
 	virtual void draw() override = 0;													///< Render the in-game user interface
 	virtual void postDraw();													///< Logic which needs to occur after the UI renders
+	void drawUnitStatusAndOrders();
+	Drawable *getFocusedSelectedDrawable() const;
+	void clearAltInfoDecals();
 	virtual void postWindowDraw();											///< Logic which needs to occur after the WindowManager has repainted the menus
 
 	/// Ingame video playback
@@ -707,6 +723,7 @@ public:  // ********************************************************************
 	/// Set the ingame flag as to if we have the Quit menu up or not
 	virtual void setQuitMenuVisible( Bool t ) { m_isQuitMenuVisible = t; }
 	virtual Bool isQuitMenuVisible() const { return m_isQuitMenuVisible; }
+	Bool isGameplayOverlayVisible(Bool allowPromotions = FALSE) const;
 
 	// INI file parsing
 	virtual const FieldParse* getFieldParse() const { return s_fieldParseTable; }
@@ -776,6 +793,10 @@ public:  // ********************************************************************
 	void toggleReverseMoveToMode()			{ m_armedMoveMode = (m_armedMoveMode == ARMED_MOVE_REVERSE) ? ARMED_MOVE_NONE : ARMED_MOVE_REVERSE; }
 	Bool isInAttackMoveToMode() const		{ return m_armedMoveMode == ARMED_MOVE_ATTACK; }
 	Bool isInReverseMoveToMode() const	{ return m_armedMoveMode == ARMED_MOVE_REVERSE; }
+	void showAttackCursor()
+	{
+		setMouseCursor(Mouse::ATTACKMOVETO);
+	}
 	void clearArmedMoveMode()						{ m_armedMoveMode = ARMED_MOVE_NONE; }
 
 	void setCameraRotateLeft( Bool set )		{ m_cameraRotatingLeft = set; }
@@ -936,6 +957,10 @@ protected:
 		Coord3D pos;						///< World coords of destination point
 		UnsignedInt sourceID;		///< id of who will move to this point
 		UnsignedInt frame;			///< frame the command was issued on
+		Bool attackMove;
+		Bool guard;
+		Bool capture;
+		Bool smartAttackMove;
 	};
 
 	struct UIMessage
@@ -993,6 +1018,10 @@ protected:
 	void handleBuildPlacements();													///< handle updating of placement icons based on mouse pos
 	Real getPlacementRangeCircleRadius( const ThingTemplate *build ) const;	///< widest weapon reach of the thing being placed, 0 when it has none
 	void updatePlacementRangeCircle( Drawable *icon );			///< put the range ring under a placement ghost, or take it away
+	const Coord3D *getLastGuardPosition() const;
+	Bool updateGuardRadiusPreview();
+	Coord3D m_radiusCursorPosition;
+	void setRadiusCursorPosition(const Coord3D &position);
 	void handleRadiusCursor();																	///< handle updating of "radius cursors" that follow the mouse pos
 
 	//void showDesignatorDecals(const SpecialPowerTemplate* powerTemplate);
@@ -1051,6 +1080,8 @@ protected:
 	Bool												m_isDragSelecting;														///< If TRUE, an area selection is in progress
 	IRegion2D										m_dragSelectRegion;														///< if isDragSelecting is TRUE, this contains select region
 	Bool												m_displayedMaxWarning;                        ///< keeps the warning from being shown over and over
+	OrderFeedback::ClickClock m_clickClock;
+	Real m_guardPreviewFade;
 	MoveHintStruct							m_moveHint[ MAX_MOVE_HINTS ];
 	std::vector<ActionLine>			m_actionLines;																	///< one per bunch of selected units going the same way
 	Int													m_nextMoveHint;
@@ -1110,6 +1141,9 @@ protected:
 	UnsignedInt									m_lastNetworkLatencyFrames;
 
 	// Render FPS Counter
+	std::vector<DisplayString *> m_unitStatusStrings;
+	std::vector<DisplayString *> m_unitActivityStrings;
+	std::vector<Shadow *> m_altInfoDecals;
 	DisplayString *							m_renderFpsString;
 	DisplayString *							m_renderFpsLimitString;
 	AsciiString									m_renderFpsFont;

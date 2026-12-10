@@ -120,6 +120,11 @@ public:
 	/// draw an image fit within the screen coordinates
 	virtual void drawImage( const Image *image, Int startX, Int startY,
 													Int endX, Int endY, Color color = 0xFFFFFFFF, DrawImageMode mode=DRAW_IMAGE_ALPHA) override;
+#if defined(RTS_ZEROHOUR)
+	virtual void drawImageCircle(const Image *image, Int centerX, Int centerY, Int radius, Color color = 0xFFFFFFFF) override;
+	virtual void drawCircleArc(Int centerX, Int centerY, Real radius, Real fraction, Color color, Real width) override;
+	virtual void drawSmoothRectClock(Int startX, Int startY, Int width, Int height, Real percent, Color color, Bool inverse) override;
+#endif
 
 	/// draw a video buffer fit within the screen coordinates
 	virtual void drawScaledVideoBuffer( VideoBuffer *buffer, VideoStreamInterface *stream ) override;
