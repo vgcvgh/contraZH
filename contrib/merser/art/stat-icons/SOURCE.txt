@@ -1,0 +1,6 @@
+Stat glyphs for the approved Merser v64 tooltip layout.
+Lucide icons (ISC license): heart, sword, crosshair, timer, zap, star, bomb.
+Source: https://lucide.dev/ — see LICENSE in this directory.
+Health is filled; all glyphs use the same pale ink. Move and attack-interval silhouettes are custom SVGs from the approved local mockup.
+Cost is a normal Arial dollar sign drawn by the game on the same baseline as its value.
+The supplied SVGs are rasterized into the 68px glyph regions of localtooltipstats.tga.

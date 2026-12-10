@@ -1,0 +1,30 @@
+{
+  "method": "Built-in imagegen plus existing native Contra mapped images",
+  "rank_prompts": {
+    "Veteran": "Create ONE square 1:1 game status icon for Command & Conquer Generals Contra: Veteran. Subject one wide upward-pointing gold military chevron, centered, filling 75% of image. Native early-2000s military RTS interface art. Chunky bevelled worn brass/gold insignia with dark edge separation, realistic subdued metal shading, dark charcoal olive background with very subtle worn metal texture. Sharp and easily readable at 38 pixels. No text, no digits, no outer border, no circular frame, no glow, no blur, no lens effects. Reference is a contact sheet of the game's other native icons, match their rugged military material style but only output the single requested emblem.",
+    "Elite": "Create ONE square 1:1 game status icon for Command & Conquer Generals Contra: Elite. Subject two stacked wide upward-pointing gold military chevrons, centered, filling 75% of image. Native early-2000s military RTS interface art. Chunky bevelled worn brass/gold insignia with dark edge separation, realistic subdued metal shading, dark charcoal olive background with very subtle worn metal texture. Sharp and easily readable at 38 pixels. No text, no digits, no outer border, no circular frame, no glow, no blur, no lens effects. Reference is a contact sheet of the game's other native icons, match their rugged military material style but only output the single requested emblem.",
+    "Heroic": "Create ONE square 1:1 game status icon for Command & Conquer Generals Contra: Heroic. Subject one large five-point gold military star, centered, filling 75% of image. Native early-2000s military RTS interface art. Chunky bevelled worn brass/gold insignia with dark edge separation, realistic subdued metal shading, dark charcoal olive background with very subtle worn metal texture. Sharp and easily readable at 38 pixels. No text, no digits, no outer border, no circular frame, no glow, no blur, no lens effects. Reference is a contact sheet of the game's other native icons, match their rugged military material style but only output the single requested emblem."
+  },
+  "additional_generated_art": {
+    "SSStatusFrozenLocal": "Olive military tank encased in ice; legible frozen status icon in the native RTS style.",
+    "SSStatusHeldLocal": "Tank track restrained by chains; immobilization status icon in the native RTS style.",
+    "SSStatusUnmannedLocal": "Empty military vehicle hatch; crew-loss status icon in the native RTS style."
+  },
+  "note": "Rank prompts are exact. Additional art descriptions are briefs. Runtime texture names are listed in the resource inventory.",
+  "range_and_selection_rings": {
+    "method": "Analytic antialiased circle textures with transparent centers and dark outlines",
+    "generator": "analytic circle textures",
+    "textures": {
+      "AttackRangeLocal32": 2048,
+      "SelectionRingLocal32": 512,
+      "SelectionFocusLocal32": 512
+    }
+  },
+  "tooltip_stat_icons": {
+    "source": "Approved contra-complete-stats HTML mockup; Lucide 1.17.0",
+    "license": "stat-icon-sources/LICENSE",
+    "sources": "stat-icon-sources/",
+    "source_px": 68,
+    "display_px_at_1x": 17
+  }
+}
