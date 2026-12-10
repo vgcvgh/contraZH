@@ -16,17 +16,20 @@ version - see [Rendering](contraZH-Options.md#rendering) for the renamed `Anisot
 
 ## Pages
 
+* [Local Dev and Merser launcher](contraZH-Launcher.md) - automatic Dev content updates with a verified Merser overlay
+
+* [Selected-unit effects and action queue](contraZH-Unit-Status.md) - local status icons, countdown seconds, per-factory queue cancellation, right-side control groups, Alt attack ranges, focused selection rings, edge scrolling, Shift boarding, flags and ability progress
 * [Gameplay Fixes](contraZH-Gameplay-Fixes.md) - always-on fixes for retail simulation bugs
 * [Pathfinding Improvements](contraZH-Pathfinding-Improvements.md) - search limits, queue retries, shoreline clearance, group movement and bridges
 * [Maps & Game Setup](contraZH-Maps-and-Setup.md) - map features, 30-player maps, CLP_AI scripts, factions, game setup and the Diplomacy, Free Radar and Reveal Map rules
 * [Campaign](contraZH-Campaign.md) - the campaign screen, campaign tabs, mission unlocks, mission save names and the challenge screen
-* [Options.ini](contraZH-Options.md) - every Options.ini setting: camera, display, hotkeys, selection, input and rendering, plus the Hotkeys screen and Hotkeys.ini
+* [Options.ini](contraZH-Options.md) - every Options.ini setting: camera, display, hotkeys, selection, Normal/Smart attack modes, input and rendering, plus the Hotkeys screen and Hotkeys.ini
 * [Objects & Modules](contraZH-Objects-and-Modules.md) - new object keys, module parameters and behavior modules
 * [GameData.ini](contraZH-GameData.md) - new GameData.ini keys and simulation rules
 * [SpecialPower.ini](contraZH-SpecialPowers.md) - new SpecialPower.ini keys
 * [Weapon.ini](contraZH-Weapons.md) - new Weapon.ini keys
 * [Locomotors](contraZH-Locomotors.md) - terrain-following projectiles and slope collision limits
-* [CommandButtons & Selection](contraZH-CommandButtons.md) - new command buttons and options, queue reorder and structure multi-select
+* [CommandButtons & Selection](contraZH-CommandButtons.md) - new command buttons and options, smart attack move, target highlights, reliable click batching, press controls, quick attack, icon cards, queue reorder, shared rally strands and structure multi-select
 * [ParticleSystem.ini](contraZH-ParticleSystems.md) - new ParticleSystem.ini keys
 * [ObjectCreationList.ini](contraZH-Object-Creation-List.md) - new ObjectCreationList.ini nuggets
 * [ChatCommands.ini](contraZH-ChatCommands.md) - new chat command fields: health, ownership, EMP, crew kill, player control and typed spawns
