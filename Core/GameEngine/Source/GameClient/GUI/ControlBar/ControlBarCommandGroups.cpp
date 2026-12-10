@@ -34,6 +34,10 @@
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/Display.h"
+#include "GameClient/InGameUI.h"
+#endif
 
 //-------------------------------------------------------------------------------------------------
 /** The container owns the cameos, so their clicks land here. */
@@ -100,9 +104,14 @@ void ControlBar::updateCommandGroupBar()
 	}
 
 	GameWindow *master = m_contextParent[ CP_MASTER ];
+#ifndef RTS_ZEROHOUR
 	GameWindow *commandWindow = m_contextParent[ CP_COMMAND ] ? m_contextParent[ CP_COMMAND ] : master;
+#endif
 	Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
 	if( master == nullptr || master->winIsHidden() || player == nullptr || m_isObserverCommandBar ||
+#ifdef RTS_ZEROHOUR
+			!TheInGameUI || !TheInGameUI->isGameplayOverlayVisible() ||
+#endif
 			!TheGlobalData->m_smartSelection || !TheGlobalData->m_smartCommandGroup )
 	{
 		resetCommandGroupBar();
@@ -164,11 +173,33 @@ void ControlBar::updateCommandGroupBar()
 		}
 	}
 
+#ifdef RTS_ZEROHOUR
+	if (m_rightHUDWindow)
+	{
+		Int x, y, width, height;
+		m_rightHUDWindow->winGetScreenPosition(&x, &y);
+		m_rightHUDWindow->winGetSize(&width, &height);
+		const Int cellWidth = MAX(1, m_smartSelectionButtonSize.x * 115 / 100);
+		const Int cellHeight = MAX(1, m_smartSelectionButtonSize.y * 115 / 100);
+		// The card edge meets the outer skin, 20 pixels left of RightHUD at 1920-wide.
+		const Int frameInset = MAX(1, 20 * TheDisplay->getWidth() / 1920);
+		const Int rows = MIN(5, (Int)m_commandGroupEntries.size());
+		const Int columns = ((Int)m_commandGroupEntries.size() + 4) / 5;
+		m_commandGroupParent->winSetPosition(x - frameInset - columns * cellWidth, TheDisplay->getHeight() - rows * cellHeight);
+		m_commandGroupParent->winSetSize(columns * cellWidth, rows * cellHeight);
+		for (size_t i = 0; i < m_commandGroupEntries.size(); ++i)
+		{
+			m_commandGroupButtons[i]->winSetPosition((columns - 1 - (Int)i / 5) * cellWidth, (rows - 1 - (Int)i % 5) * cellHeight);
+			m_commandGroupButtons[i]->winSetSize(cellWidth, cellHeight);
+		}
+	}
+#else
 	// the bar's parent window starts well above its visible frame, so anchor to the command
 	// grid, whose top sits at the frame
 	ICoord2D commandPos;
 	commandWindow->winGetScreenPosition( &commandPos.x, &commandPos.y );
 	m_commandGroupParent->winSetPosition( commandPos.x, commandPos.y - m_smartSelectionButtonSize.y - CAMEO_ROW_GAP );
+#endif
 	m_commandGroupParent->winHide( FALSE );
 }
 

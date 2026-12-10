@@ -34,6 +34,9 @@
 #include "Common/ThingTemplate.h"
 #include "Common/OptionPreferences.h"
 #include "GameClient/ControlBar.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/HotKey.h"
+#endif
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/GadgetPushButton.h"
@@ -142,6 +145,12 @@ void ControlBar::addCommonCommands( Drawable *draw, Bool firstDrawable )
 					command->getCommandType() == GUI_COMMAND_UNIT_BUILD ||
 					command->getCommandType() == GUI_COMMAND_PLAYER_UPGRADE ||
 					command->getCommandType() == GUI_COMMAND_OBJECT_UPGRADE
+#ifdef RTS_ZEROHOUR
+					|| (command->getCommandType() == GUI_COMMAND_SPECIAL_POWER &&
+						command->getSpecialPowerTemplate() &&
+						obj->getSpecialPowerModule(command->getSpecialPowerTemplate()))
+					|| command->getCommandType() == GUI_COMMAND_FIRE_WEAPON
+#endif
 				))
 			{
 
@@ -299,8 +308,14 @@ void ControlBar::populateMultiSelect()
 			ProductionUpdateInterface *pu = draw->getObject()->getProductionUpdateInterface();
 			if (pu)
 			{
+#ifdef RTS_ZEROHOUR
+				if (nextVisibleProduction(draw->getObject(), nullptr))
+#else
 				if (pu->firstProduction())
+#endif
+				{
 					anyOngoingProduction = true;
+				}
 				producerList.push_back(draw->getObject());
 			}
 			else
@@ -336,11 +351,63 @@ void ControlBar::populateMultiSelect()
 			// if a rally point is set, show the rally point, if we don't have it set hide any rally
 			// point we might have visible
 			//
+			#ifdef RTS_ZEROHOUR
+			updateRallyPointDisplay();
+#else
 			showRallyPoint(exit->getRallyPoint());
+#endif
 
 		}
 
 	}
+
+#ifdef RTS_ZEROHOUR
+	const CommandButton *airGuard = nullptr;
+	Bool hasAirDefender = FALSE;
+	for (DrawableListCIt it = selectedDrawables->begin(); it != selectedDrawables->end(); ++it)
+	{
+		Object *object = (*it)->getObject();
+		if (!object || !object->canGuardAir() || !isSmartSelectionFocused(object))
+		{
+			continue;
+		}
+		hasAirDefender = TRUE;
+		const CommandSet *set = findCommandSet(object->getCommandSetString());
+		for (Int j = 0; set && j < MAX_COMMANDS_PER_SET; ++j)
+		{
+			const CommandButton *button = set->getCommandButton(j);
+			if (button && button->getCommandType() == GUI_COMMAND_GUARD_FLYING_UNITS_ONLY)
+			{
+				airGuard = button;
+			}
+		}
+	}
+	if (hasAirDefender && !airGuard)
+	{
+		airGuard = findCommandButton("Command_GuardFlyingUnitsOnly");
+	}
+	Bool airGuardPresent = FALSE;
+	for (Int j = 0; j < MAX_COMMANDS_PER_SET; ++j)
+	{
+		airGuardPresent = airGuardPresent || (m_commonCommands[j] &&
+			m_commonCommands[j]->getCommandType() == GUI_COMMAND_GUARD_FLYING_UNITS_ONLY);
+	}
+	if (airGuard && !airGuardPresent)
+	{
+		for (Int j = MAX_COMMANDS_PER_SET - 1; j >= 0; --j)
+		{
+			if (m_commandWindows[j] && !m_commonCommands[j])
+			{
+				m_commonCommands[j] = airGuard;
+				m_commandWindows[j]->winHide(FALSE);
+				m_commandWindows[j]->winEnable(TRUE);
+				setControlCommand(m_commandWindows[j], airGuard);
+				TheHotKeyManager->addHotKey(m_commandWindows[j], "r", TRUE);
+				break;
+			}
+		}
+	}
+#endif
 
 	// ShigureUi 07/09/2026 check for common buildable production
 	for (i = 0; i < MAX_COMMANDS_PER_SET; i++)
@@ -352,9 +419,14 @@ void ControlBar::populateMultiSelect()
 			break;
 	}
 
-	if (i == MAX_COMMANDS_PER_SET || !anyOngoingProduction || !everyHasPU)
-	// set the portrait image
+	if (i == MAX_COMMANDS_PER_SET || !anyOngoingProduction || !everyHasPU
+#ifdef RTS_ZEROHOUR
+		|| usesRightSelectionGrid()
+#endif
+	)
+	{
 		setPortraitByObject( portraitObj );
+	}
 	else
 	{
 		// ShigureUi 13/9/2026 either portrait or build queue
@@ -415,6 +487,11 @@ void ControlBar::populateMultiSelectBuildQueue(ObjectVector *producerList)
 
 		//Clear any potential veterancy rank, or else we'll see it when it's empty!
 		GadgetButtonDrawOverlayImage(m_queueData[i].control, nullptr);
+#ifdef RTS_ZEROHOUR
+		GadgetButtonDrawCountdown(m_queueData[i].control, -1);
+		PushButtonData *buttonData = (PushButtonData *)m_queueData[i].control->winGetUserData();
+		buttonData->drawClock = NO_CLOCK;
+#endif
 
 	}
 
@@ -456,6 +533,9 @@ void ControlBar::populateMultiSelectBuildQueue(ObjectVector *producerList)
 		signature.count = pu->getProductionCount();
 		signature.isDisabled = (*producerList)[i]->isDisabled();
 		m_displayedQueueSignature.push_back(signature);
+#ifdef RTS_ZEROHOUR
+		productionPointer[i] = nextVisibleProduction((*producerList)[i], nullptr);
+#endif
 		currentBuildTime[i] = 1e9;
 
 		if (productionPointer[i])
@@ -572,7 +652,11 @@ void ControlBar::populateMultiSelectBuildQueue(ObjectVector *producerList)
 
 		m_queueData[windowIndex].producer = (*producerList)[minTimeOwner];
 
+#ifdef RTS_ZEROHOUR
+		productionPointer[minTimeOwner] = nextVisibleProduction((*producerList)[minTimeOwner], productionPointer[minTimeOwner]);
+#else
 		productionPointer[minTimeOwner] = allPU[minTimeOwner]->nextProduction(productionPointer[minTimeOwner]);
+#endif
 
 		// ShigureUi 13/9/2026 if no production set it to 1e9, otherwise calculate next production time
 		if (!productionPointer[minTimeOwner])
@@ -666,8 +750,14 @@ void ControlBar::updateContextMultiSelect()
 		{
 			producerList.push_back(obj);
 			producerCount++;
+#ifdef RTS_ZEROHOUR
+			if (nextVisibleProduction(obj, nullptr))
+#else
 			if (pu->firstProduction())
+#endif
+			{
 				anyProductionExist = true;
+			}
 		}
 		else
 			everyHasPU = false;
@@ -782,7 +872,11 @@ void ControlBar::updateContextMultiSelect()
 	if (m_contextParent[CP_BUILD_QUEUE]->winIsHidden() == TRUE)
 	{
 
-		if (anyProductionExist && canShareBuildQueue)
+		if (anyProductionExist && canShareBuildQueue
+#ifdef RTS_ZEROHOUR
+			&& !usesRightSelectionGrid()
+#endif
+		)
 		{
 
 			// don't show the portrait image
@@ -873,7 +967,11 @@ void ControlBar::updateContextMultiSelect()
 
 				if (!pu)
 					break;
+#ifdef RTS_ZEROHOUR
+				pe = nextVisibleProduction(m_queueData[i].producer, nullptr);
+#else
 				pe = pu->firstProduction();
+#endif
 
 				// this producer's queue may have drained without changing the summed count
 				if (!pe)
@@ -890,6 +988,16 @@ void ControlBar::updateContextMultiSelect()
 					//				text.format( L"%.0f%%", produce->getPercentComplete() );
 					//				GadgetButtonSetText( win, text );
 
+					#ifdef RTS_ZEROHOUR
+					Real percentComplete = 0.0f;
+					const Int frames = pu->getRemainingProductionFrames(pe, &percentComplete);
+					GadgetButtonDrawInverseClock(win, percentComplete, m_buildUpClockColor);
+					if (TheGlobalData->m_buildTimerDisplayMode != BuildTimerDisplayMode_None)
+					{
+					    GadgetButtonDrawCountdown(win, frames < 0 ? BUTTON_COUNTDOWN_WAITING :
+					        (frames + LOGICFRAMES_PER_SECOND - 1) / LOGICFRAMES_PER_SECOND);
+					}
+					#else
 					GadgetButtonDrawInverseClock(win, pe->getPercentComplete(), m_buildUpClockColor);
 
 					// TheSuperHackers @feature Remaining build time on the head queue slot.
@@ -915,6 +1023,7 @@ void ControlBar::updateContextMultiSelect()
 								(remainingFrames + LOGICFRAMES_PER_SECOND - 1) / LOGICFRAMES_PER_SECOND);
 						}
 					}
+					#endif
 				}
 			}
 		}
