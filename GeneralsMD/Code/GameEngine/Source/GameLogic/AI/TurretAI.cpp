@@ -39,6 +39,7 @@
 #include "GameClient/Drawable.h"
 
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/AI.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -679,6 +680,14 @@ Real TurretAI::getTurretSweepSpeedModifierForWeaponSlot( WeaponSlotType slot ) c
 void TurretAI::notifyFired()
 {
 	m_didFire = true;
+	if (m_targetWasSetByIdleMood && m_target == TARGET_OBJECT && getOwner()->getAI()->hasAutomaticCombat())
+	{
+		Object *target = m_turretStateMachine->getGoalObject();
+		if (target && !target->isEffectivelyDead())
+		{
+			getOwner()->chooseBestWeaponForTarget(target, PREFER_MOST_DAMAGE, CMD_FROM_AI, m_data->m_turretWeaponSlots);
+		}
+	}
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -804,6 +813,7 @@ void TurretAI::setTurretTargetObject( Object *victim, Bool forceAttacking )
 		removeSelfAsTargeter();
 	}
 
+	const Bool changedTarget = m_turretStateMachine->getGoalObject() != victim;
 	m_turretStateMachine->setGoalObject( victim );	// could be null! this is OK!
 	m_target = victim ? TARGET_OBJECT : TARGET_NONE;
 	m_targetWasSetByIdleMood = false;
@@ -815,8 +825,11 @@ void TurretAI::setTurretTargetObject( Object *victim, Bool forceAttacking )
 		// if we're already in the aim state, don't call setState, since
 		// it would go thru the exit/enter stuff, which we don't really want
 		// to do...
-		if (sid != TURRETAI_AIM && sid != TURRETAI_FIRE)
-			m_turretStateMachine->setState( TURRETAI_AIM );
+		if (changedTarget || (sid != TURRETAI_AIM && sid != TURRETAI_FIRE))
+		{
+			m_sleepUntil = TheGameLogic->getFrame();
+			m_turretStateMachine->setState(TURRETAI_AIM);
+		}
 		m_victimInitialTeam = victim->getTeam();
 	}
 	else
@@ -923,6 +936,10 @@ UpdateSleepTime TurretAI::updateTurretAI()
 #endif
 
 	UnsignedInt now = TheGameLogic->getFrame();
+	if (getOwner()->getAI()->hasAutomaticCombat() && m_sleepUntil > now + 3)
+	{
+		m_sleepUntil = now;
+	}
 	if (m_sleepUntil != 0 && now < m_sleepUntil)
 	{
 		return UPDATE_SLEEP(m_sleepUntil - now);
@@ -1099,7 +1116,8 @@ UnsignedInt TurretAI::friend_getNextIdleMoodTargetFrame() const
 	const Object* obj = getOwner();
 	const AIUpdateInterface *ai = obj->getAIUpdateInterface();
 	// ai can be null during object construction.
-	return ai ? ai->getNextMoodCheckTime() : TheGameLogic->getFrame();
+	const UnsignedInt now = TheGameLogic->getFrame();
+	return ai ? (ai->hasAutomaticCombat() ? MIN(ai->getNextMoodCheckTime(), now + 3) : ai->getNextMoodCheckTime()) : now;
 }
 
 //----------------------------------------------------------------------------------------------------------
@@ -1116,10 +1134,18 @@ void TurretAI::friend_checkForIdleMoodTarget()
 
 	// If we're supposed to attack based on mood, etc, then we will do so.
 	Object* enemy = ai->getNextMoodTarget( true, true );
+	if (!enemy && ai->hasAutomaticCombat() && !ai->isAttacking())
+	{
+		enemy = TheAI->findClosestEnemy(obj, MAX(obj->getVisionRange(), obj->getShroudClearingRange()), AI::CAN_ATTACK | AI::UNFOGGED | AI::ATTACK_BUILDINGS, ai->getAttackInfo());
+		if (!ai->canTrackVisibleTarget(enemy))
+		{
+			enemy = nullptr;
+		}
+	}
 	if (enemy)
 	{
-		setTurretTargetObject(enemy, FALSE);
 		obj->chooseBestWeaponForTarget(enemy, PREFER_MOST_DAMAGE, CMD_FROM_AI);
+		setTurretTargetObject(enemy, FALSE);
 		// set this magic flag to indicate that this was an independent attack-of-opportunity,
 		// and we should check to see if out-of-range, and if so, nuke it
 		m_targetWasSetByIdleMood = true;
@@ -1257,8 +1283,19 @@ StateReturnType TurretAIAimTurretState::update()
 			}
 
 			nothingInRange = !turret->friend_isAnyWeaponInRangeOf(enemy);
+			if (nothingInRange && turret->friend_getTargetWasSetByIdleMood() && ai->hasAutomaticCombat())
+			{
+				Object *nearby = ai->getNextMoodTarget(TRUE, TRUE);
+				if (nearby && nearby != enemy)
+				{
+					obj->chooseBestWeaponForTarget(nearby, PREFER_MOST_DAMAGE, CMD_FROM_AI);
+					turret->setTurretTargetObject(nearby, FALSE);
+					return STATE_CONTINUE;
+				}
+			}
 			if (enemy == nullptr || !ableToAttackTarget ||
-					(!isPrimaryEnemy && nothingInRange) ||
+					(turret->friend_getTargetWasSetByIdleMood() && ai->hasAutomaticCombat() && !ai->canTrackVisibleTarget(enemy)) ||
+					(!isPrimaryEnemy && nothingInRange && !ai->canTrackVisibleTarget(enemy)) ||
 					enemy->getTeam() != turret->friend_getVictimInitialTeam()
 			)
 			{
@@ -1456,7 +1493,7 @@ StateReturnType TurretAIAimTurretState::update()
 			return STATE_CONTINUE;
 		}
 #endif
-		if (preventing || nothingInRange)
+		if (preventing || nothingInRange || (ai->mustHoldStillToFire() && ai->isMoving()))
 		{
 			return STATE_CONTINUE;
 		}
