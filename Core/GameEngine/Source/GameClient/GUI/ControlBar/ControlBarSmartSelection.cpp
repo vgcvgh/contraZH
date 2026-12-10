@@ -30,7 +30,8 @@
 // window that contains the point, so a child sitting above its parent's rect is never found.
 // It is SEE_THRU so the gaps between cameos still reach the world.
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "GameClient/Display.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/GlobalData.h"
 #include "Common/MessageStream.h"
@@ -48,6 +49,19 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Keyboard.h"
 #include "GameClient/WinInstanceData.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/UnitStatusHUD.h"
+#include "GameLogic/Module/ProductionUpdate.h"
+#include "Common/Upgrade.h"
+#include "GameClient/HotKey.h"
+#include "Common/TunnelTracker.h"
+#include "GameLogic/Module/ContainModule.h"
+#include "Common/Player.h"
+#ifdef RTS_GAME_MCP
+#include "Common/McpJson.h"
+#include "Common/GameUtility.h"
+#endif
+#endif
 
 //-------------------------------------------------------------------------------------------------
 /** The container owns the cameos, so their clicks land here. */
@@ -59,6 +73,13 @@ static WindowMsgHandledType SmartSelectionBarSystem( GameWindow *window, Unsigne
 	{
 		return MSG_IGNORED;
 	}
+#ifdef RTS_ZEROHOUR
+	if (msg == GBM_SELECTED && TheControlBar->cancelProductionCameo((GameWindow *)mData1,
+		LOLONGTOSHORT(mData2), HILONGTOSHORT(mData2)))
+	{
+		return MSG_HANDLED;
+	}
+#endif
 	TheControlBar->processSmartSelectionClick( (GameWindow *)mData1, msg == GBM_SELECTED_RIGHT );
 	return MSG_HANDLED;
 }
@@ -120,6 +141,15 @@ GameWindow *ControlBar::createCameoRow( GameWinSystemFunc systemFunc, Int slotCo
 	}
 	parent->winSetInputFunc( CameoRowInput );
 
+	for( Int i = 0; i < slotCount; i++ )
+	{
+		buttons[ i ] = createCameoButton( parent, i, rightClick );
+	}
+	return parent;
+}
+
+GameWindow *ControlBar::createCameoButton( GameWindow *parent, Int index, Bool rightClick )
+{
 	Int pointSize = MIN( MAX( m_smartSelectionButtonSize.y / 3, 8 ), 10 );
 	if( TheGlobalLanguageData )
 	{
@@ -133,34 +163,39 @@ GameWindow *ControlBar::createCameoRow( GameWinSystemFunc systemFunc, Int slotCo
 	const Color dropColor = GameMakeColor( 0, 0, 0, 255 );
 	const UnsignedInt rightClickStatus = rightClick ? WIN_STATUS_RIGHT_CLICK : 0;
 
-	for( Int i = 0; i < slotCount; i++ )
+	WinInstanceData instData;
+	instData.init();
+	instData.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
+	// the button input reads the right click flag off the instance data, not the window
+	instData.m_status = rightClickStatus;
+
+	GameWindow *button = TheWindowManager->gogoGadgetPushButton( parent,
+		WIN_STATUS_ENABLED | WIN_STATUS_IMAGE | WIN_STATUS_USE_OVERLAY_STATES |
+		WIN_STATUS_COUNT_BADGE | WIN_STATUS_HIDDEN | rightClickStatus,
+		index * (m_smartSelectionButtonSize.x + CAMEO_ROW_GAP), 0, m_smartSelectionButtonSize.x, m_smartSelectionButtonSize.y,
+		&instData, font, FALSE );
+	if( button == nullptr )
 	{
-		WinInstanceData instData;
-		instData.init();
-		instData.m_style = GWS_PUSH_BUTTON | GWS_MOUSE_TRACK;
-		// the button input reads the right click flag off the instance data, not the window
-		instData.m_status = rightClickStatus;
-
-		GameWindow *button = TheWindowManager->gogoGadgetPushButton( parent,
-			WIN_STATUS_ENABLED | WIN_STATUS_IMAGE | WIN_STATUS_USE_OVERLAY_STATES |
-			WIN_STATUS_COUNT_BADGE | WIN_STATUS_HIDDEN | rightClickStatus,
-			i * stride, 0, m_smartSelectionButtonSize.x, m_smartSelectionButtonSize.y,
-			&instData, font, FALSE );
-		if( button == nullptr )
-		{
-			continue;
-		}
-
-		GadgetButtonSetData( button, (void *)(size_t)( i + 1 ) );
-		button->winSetFont( font );
-		button->winSetEnabledTextColors( textColor, dropColor );
-		button->winSetHiliteTextColors( textColor, dropColor );
-		button->winSetDisabledTextColors( textColor, dropColor );
-		GadgetButtonSetAltSound( button, "GUICommandBarClick" );
-
-		buttons[ i ] = button;
+		return nullptr;
 	}
-	return parent;
+
+	GadgetButtonSetData( button, (void *)(size_t)( index + 1 ) );
+	button->winSetFont( font );
+	button->winSetEnabledTextColors( textColor, dropColor );
+	button->winSetHiliteTextColors( textColor, dropColor );
+	button->winSetDisabledTextColors( textColor, dropColor );
+	GadgetButtonSetAltSound( button, "GUICommandBarClick" );
+
+	return button;
+}
+
+Int ControlBar::getSmartSelectionCapacity() const
+{
+#ifdef RTS_ZEROHOUR
+	return (Int)m_smartSelectionButtons.size();
+#else
+	return MAX_SMART_SELECTION_BUTTONS;
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -180,6 +215,13 @@ Int ControlBar::getCameoRowWidth( Int cameoCount ) const
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#ifdef RTS_ZEROHOUR
+static void smartCameoTooltip(GameWindow *window, WinInstanceData *, UnsignedInt)
+{
+	TheControlBar->showBuildTooltipLayout(window);
+}
+#endif
+
 void ControlBar::initSmartSelectionBar( const ICoord2D &commandButtonSize )
 {
 	m_smartSelectionButtonSize.x = commandButtonSize.x * CAMEO_SCALE_PERCENT / 100;
@@ -189,12 +231,18 @@ void ControlBar::initSmartSelectionBar( const ICoord2D &commandButtonSize )
 		return;
 	}
 
-	m_smartSelectionParent = createCameoRow( SmartSelectionBarSystem, MAX_SMART_SELECTION_BUTTONS, TRUE, m_smartSelectionButtons );
-	for( Int i = 0; i < MAX_SMART_SELECTION_BUTTONS; i++ )
+	m_smartSelectionParent = createCameoRow( SmartSelectionBarSystem, getSmartSelectionCapacity(), TRUE, &m_smartSelectionButtons[0] );
+	for( Int i = 0; i < getSmartSelectionCapacity(); i++ )
 	{
 		if( m_smartSelectionButtons[ i ] )
 		{
 			GadgetButtonEnableCheckLike( m_smartSelectionButtons[ i ], TRUE, FALSE );
+#ifdef RTS_ZEROHOUR
+			if (TheGlobalData->m_smartAttackMove)
+			{
+				m_smartSelectionButtons[i]->winSetTooltipFunc(smartCameoTooltip);
+			}
+#endif
 		}
 	}
 
@@ -210,7 +258,7 @@ void ControlBar::destroySmartSelectionBar()
 		TheWindowManager->winDestroy( m_smartSelectionParent );
 	}
 	m_smartSelectionParent = nullptr;
-	for( Int i = 0; i < MAX_SMART_SELECTION_BUTTONS; i++ )
+	for( Int i = 0; i < getSmartSelectionCapacity(); i++ )
 	{
 		m_smartSelectionButtons[ i ] = nullptr;
 	}
@@ -225,7 +273,7 @@ void ControlBar::resetSmartSelection()
 	m_smartSelectionActive = -1;
 	updateFocusGroup();
 	// the row hides without a refresh pass, so the rank overlays are cleared here
-	for( Int i = 0; i < MAX_SMART_SELECTION_BUTTONS; i++ )
+	for( Int i = 0; i < getSmartSelectionCapacity(); i++ )
 	{
 		GadgetButtonDrawOverlayImage( m_smartSelectionButtons[ i ], nullptr );
 	}
@@ -324,7 +372,8 @@ void ControlBar::populateSmartSelection()
 		return;
 	}
 
-	// one cameo per type, then a selection of a single type spreads into one cameo per object
+	// Buildings keep independent production portraits; mobile units group by type.
+	// A selection containing a single mobile type expands into individual portraits.
 	std::vector<SmartSelectionGroup> groups;
 	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 	for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
@@ -336,20 +385,26 @@ void ControlBar::populateSmartSelection()
 		}
 
 		const ThingTemplate *thingTemplate = obj->getTemplate()->getReskinRoot();
+		Bool individual = obj->isKindOf(KINDOF_STRUCTURE);
+#ifdef RTS_ZEROHOUR
+		individual = individual || (obj->isLocallyControlled() && obj->getProductionUpdateInterface());
+#endif
 		size_t g = 0;
 		for( ; g < groups.size(); g++ )
 		{
-			if( groups[ g ].thingTemplate == thingTemplate )
+			if( !individual && groups[ g ].thingTemplate == thingTemplate )
 			{
 				break;
 			}
 		}
 		if( g == groups.size() )
 		{
+#ifndef RTS_ZEROHOUR
 			if( g >= MAX_SMART_SELECTION_BUTTONS )
 			{
 				continue;
 			}
+#endif
 			SmartSelectionGroup group;
 			group.thingTemplate = thingTemplate;
 			group.count = 0;
@@ -367,7 +422,11 @@ void ControlBar::populateSmartSelection()
 		SmartSelectionGroup group = groups[ 0 ];
 		group.count = 1;
 		groups.clear();
-		for( DrawableListCIt it = selected->begin(); it != selected->end() && groups.size() < MAX_SMART_SELECTION_BUTTONS; ++it )
+		for( DrawableListCIt it = selected->begin(); it != selected->end()
+#ifndef RTS_ZEROHOUR
+			&& groups.size() < MAX_SMART_SELECTION_BUTTONS
+#endif
+			; ++it )
 		{
 			Object *obj = getSmartSelectionObject( *it );
 			if( obj )
@@ -427,12 +486,22 @@ void ControlBar::updateSmartSelection()
 		return;
 	}
 
-	// first, so this row knows whether to sit above it
+	// Update the command groups before arranging the selected-unit portraits.
 	updateCommandGroupBar();
 
 	GameWindow *master = m_contextParent[ CP_MASTER ];
+#ifndef RTS_ZEROHOUR
 	GameWindow *commandWindow = m_contextParent[ CP_COMMAND ] ? m_contextParent[ CP_COMMAND ] : master;
-	if( master == nullptr || master->winIsHidden() || m_smartSelectionGroups.empty() )
+#endif
+	Bool overlaysHidden = FALSE;
+#ifdef RTS_ZEROHOUR
+	overlaysHidden = !TheInGameUI || !TheInGameUI->isGameplayOverlayVisible();
+#endif
+	if( overlaysHidden || master == nullptr || master->winIsHidden() || m_smartSelectionGroups.empty()
+#ifdef RTS_ZEROHOUR
+		|| !usesRightSelectionGrid() || !m_rightHUDWindow || TheWindowManager->isHidden(m_rightHUDWindow)
+#endif
+	)
 	{
 		if( !m_smartSelectionParent->winIsHidden() )
 		{
@@ -441,6 +510,45 @@ void ControlBar::updateSmartSelection()
 		return;
 	}
 
+#ifdef RTS_ZEROHOUR
+	ICoord2D gridPos, gridSize;
+	m_rightHUDWindow->winGetScreenPosition(&gridPos.x, &gridPos.y);
+	m_rightHUDWindow->winGetSize(&gridSize.x, &gridSize.y);
+	const Int count = (Int)m_smartSelectionGroups.size();
+	Int columns = 1;
+	Int cellHeight = 1;
+	for( ; columns <= count; ++columns )
+	{
+		const Int rows = (count + columns - 1) / columns;
+		cellHeight = __max(1, (gridSize.x / columns) * m_smartSelectionButtonSize.y / m_smartSelectionButtonSize.x);
+		if( rows * cellHeight <= gridSize.y )
+		{
+			break;
+		}
+	}
+	columns = __min(columns, count);
+	const Int rows = (count + columns - 1) / columns;
+	const Int contentHeight = gridSize.y / cellHeight == rows ? gridSize.y : rows * cellHeight;
+	m_smartSelectionParent->winSetPosition(gridPos.x, gridPos.y);
+	m_smartSelectionParent->winSetSize(gridSize.x, gridSize.y);
+	m_rightHUDUnitSelectParent->winHide(TRUE);
+	m_contextParent[CP_BUILD_QUEUE]->winHide(TRUE);
+	m_rightHUDWindow->winSetStatus(WIN_STATUS_IMAGE);
+	for (Int i = 0; i < count; ++i)
+	{
+		if (m_smartSelectionButtons[i])
+		{
+			const Int column = i % columns;
+			const Int row = i / columns;
+			const Int left = column * gridSize.x / columns;
+			const Int top = row * contentHeight / rows;
+			const Int slotWidth = (column + 1) * gridSize.x / columns - left;
+			const Int slotHeight = (row + 1) * contentHeight / rows - top;
+			m_smartSelectionButtons[i]->winSetPosition(left, top);
+			m_smartSelectionButtons[i]->winSetSize(slotWidth, slotHeight);
+		}
+	}
+#else
 	// the bar's parent window starts well above its visible frame, so anchor to the command
 	// grid, whose top sits at the frame
 	ICoord2D commandPos;
@@ -467,11 +575,12 @@ void ControlBar::updateSmartSelection()
 	}
 
 	m_smartSelectionParent->winSetPosition( commandPos.x, rowY );
+#endif
 	m_smartSelectionParent->winHide( FALSE );
 
 	// a cameo for a type wears the best rank among its members, so one pass over the selection
 	// feeds every cameo, and a rank gained under an unchanged selection still lands
-	VeterancyLevel bestLevel[ MAX_SMART_SELECTION_BUTTONS ];
+	std::vector<VeterancyLevel> bestLevel( m_smartSelectionGroups.size(), LEVEL_INVALID );
 	for( size_t g = 0; g < m_smartSelectionGroups.size(); g++ )
 	{
 		bestLevel[ g ] = LEVEL_INVALID;
@@ -518,7 +627,11 @@ void ControlBar::updateSmartSelection()
 			continue;
 		}
 		const BodyModuleInterface *body = obj->getBodyModule();
-		if( body->getMaxHealth() > 0.0f )
+		if( body->getMaxHealth() > 0.0f
+#ifdef RTS_ZEROHOUR
+			&& !obj->isKindOf(KINDOF_STRUCTURE)
+#endif
+		)
 		{
 			GadgetButtonDrawHealthBar( button, body->getHealth() / body->getMaxHealth() );
 		}
@@ -530,14 +643,42 @@ void ControlBar::updateSmartSelection()
 	}
 }
 
+#ifdef RTS_ZEROHOUR
+Bool ControlBar::usesRightSelectionGrid() const
+{
+	return TheGlobalData->m_smartSelection && !m_isObserverCommandBar &&
+		m_smartSelectionParent && m_smartSelectionGroups.size() > 1;
+}
+#endif
+
 //-------------------------------------------------------------------------------------------------
 /** Put the groups on the cameos, with the focused one, or every one of its type, pushed in. */
 //-------------------------------------------------------------------------------------------------
 void ControlBar::refreshSmartSelectionButtons()
 {
 	const size_t groupCount = m_smartSelectionGroups.size();
+#ifdef RTS_ZEROHOUR
+	const Int oldCapacity = getSmartSelectionCapacity();
+	if( (Int)groupCount > oldCapacity )
+	{
+		m_smartSelectionButtons.resize( groupCount, nullptr );
+		for( Int i = oldCapacity; i < (Int)groupCount; ++i )
+		{
+			GameWindow *button = createCameoButton( m_smartSelectionParent, i, TRUE );
+			m_smartSelectionButtons[i] = button;
+			if( button )
+			{
+				GadgetButtonEnableCheckLike( button, TRUE, FALSE );
+				if( TheGlobalData->m_smartAttackMove )
+				{
+					button->winSetTooltipFunc( smartCameoTooltip );
+				}
+			}
+		}
+	}
+#endif
 
-	for( Int i = 0; i < MAX_SMART_SELECTION_BUTTONS; i++ )
+	for( Int i = 0; i < getSmartSelectionCapacity(); i++ )
 	{
 		GameWindow *button = m_smartSelectionButtons[ i ];
 		if( button == nullptr )
@@ -570,6 +711,38 @@ void ControlBar::refreshSmartSelectionButtons()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#ifdef RTS_ZEROHOUR
+Bool ControlBar::cancelProductionCameo(GameWindow *button, Int x, Int y)
+{
+	Object *producer = nullptr;
+	const ProductionEntry *entry = getProductionCameoAt(button, x, y, producer);
+	if (!entry)
+	{
+		return FALSE;
+	}
+	const UpgradeTemplate *upgrade = entry->getProductionType() == PRODUCTION_UPGRADE ? entry->getProductionUpgrade() : nullptr;
+	GameMessage *message = TheMessageStream->appendMessage(upgrade ? GameMessage::MSG_CANCEL_UPGRADE : GameMessage::MSG_CANCEL_UNIT_CREATE);
+	message->appendBooleanArgument(FALSE);
+	message->appendIntegerArgument(upgrade ? upgrade->getUpgradeNameKey() : entry->getProductionID());
+	message->appendObjectIDArgument(producer->getID());
+	DrawableList factories;
+	const DrawableList *selection = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selection->begin(); it != selection->end(); ++it)
+	{
+		Object *object = (*it)->getObject();
+		if (object && object->getProductionUpdateInterface())
+		{
+			factories.push_back(*it);
+		}
+	}
+	previewProductionCancel(factories, producer, entry->getProductionID(), entry->getProductionObject(), upgrade, FALSE);
+	const Int groupIndex = (Int)(size_t)GadgetButtonGetData(button) - 1;
+	GadgetCheckLikeButtonSetVisualCheck(button, isIndexSmartSelectionFocused(groupIndex));
+	m_smartSelectionLastClickSlot = -1;
+	return TRUE;
+}
+#endif
+
 void ControlBar::processSmartSelectionClick( GameWindow *button, Bool rightClick )
 {
 	const Int groupIndex = (Int)(size_t)GadgetButtonGetData( button ) - 1;
@@ -624,7 +797,7 @@ void ControlBar::processSmartSelectionClick( GameWindow *button, Bool rightClick
 void ControlBar::smartSelectionCycle( Int direction )
 {
 	const Int groupCount = (Int)m_smartSelectionGroups.size();
-	if( groupCount < 2 || direction == 0 )
+	if( groupCount < 1 || direction == 0 || (groupCount == 1 && m_smartSelectionActive >= 0) )
 	{
 		return;
 	}
@@ -775,3 +948,263 @@ void ControlBar::updateFocusGroup()
 		msg->appendObjectIDArgument( m_sentFocusGroup[ i ] );
 	}
 }
+
+#ifdef RTS_ZEROHOUR
+void ControlBar::getCameoObjects(GameWindow *window, std::vector<Object *> &objects) const
+{
+	objects.clear();
+	if (!window || !TheGameLogic || !TheInGameUI)
+	{
+		return;
+	}
+	if (window == m_rightHUDCameoWindow)
+	{
+		Object *object = m_currentSelectedDrawable ? m_currentSelectedDrawable->getObject() : nullptr;
+		if (object && !object->isEffectivelyDead())
+		{
+			objects.push_back(object);
+		}
+		return;
+	}
+	for (size_t i = 0; i < m_smartSelectionGroups.size(); ++i)
+	{
+		if (window != m_smartSelectionButtons[i])
+		{
+			continue;
+		}
+		const SmartSelectionGroup &group = m_smartSelectionGroups[i];
+		const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+		for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+		{
+			Object *object = getSmartSelectionObject(*it);
+			if (object && !object->isEffectivelyDead() &&
+				(group.objectID != INVALID_ID ? object->getID() == group.objectID :
+				object->getTemplate()->getReskinRoot() == group.thingTemplate))
+			{
+				objects.push_back(object);
+			}
+		}
+		return;
+	}
+	if (m_currContext != CB_CONTEXT_COMMAND && m_currContext != CB_CONTEXT_STRUCTURE_INVENTORY)
+	{
+		return;
+	}
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		if (m_containData[i].control != window || m_containData[i].objectID == INVALID_ID)
+		{
+			continue;
+		}
+		Object *object = TheGameLogic->findObjectByID(m_containData[i].objectID);
+		if (object && !object->isEffectivelyDead() && object->getContainedBy())
+		{
+			objects.push_back(object);
+		}
+		return;
+	}
+}
+#endif
+
+#ifdef RTS_ZEROHOUR
+void ControlBar::drawCameoStatusOverlays()
+{
+	if (!TheGlobalData->m_smartAttackMove || !TheGameLogic->isInGame() || !TheInGameUI->isGameplayOverlayVisible())
+	{
+		return;
+	}
+	for (size_t i = 0; i < m_smartSelectionGroups.size(); ++i)
+	{
+		GameWindow *window = m_smartSelectionButtons[i];
+		if (window && !TheWindowManager->isHidden(window))
+		{
+			drawUnitProduction(window, TRUE);
+			drawCameoSelectionOutline(window);
+		}
+	}
+	if (m_rightHUDCameoWindow && !TheWindowManager->isHidden(m_rightHUDCameoWindow))
+	{
+		drawUnitProduction(m_rightHUDCameoWindow);
+	}
+	std::vector<GameWindow *> windows;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		if (m_containData[i].objectID != INVALID_ID)
+		{
+			windows.push_back(m_containData[i].control);
+		}
+	}
+	for (size_t i = 0; i < windows.size(); ++i)
+	{
+		if (windows[i] && !TheWindowManager->isHidden(windows[i]))
+		{
+			drawUnitCameoStatuses(windows[i]);
+		}
+	}
+}
+#endif
+
+#if defined(RTS_ZEROHOUR) && defined(RTS_GAME_MCP)
+McpJson ControlBar::inspectCameoLayout()
+{
+	McpJson cells = McpJson::makeArray(), queue = McpJson::makeArray();
+	update();
+	McpJson radar = McpJson::makeObject();
+	GameWindow *radarWindow = TheWindowManager->winGetWindowFromId(nullptr,
+		TheNameKeyGenerator->nameToKey("ControlBar.wnd:LeftHUD"));
+	if (radarWindow)
+	{
+		Int x, y, w, h;
+		radarWindow->winGetScreenPosition(&x, &y);
+		radarWindow->winGetSize(&w, &h);
+		const Image *image = radarWindow->winGetEnabledImage(0);
+		radar.set("x", x).set("y", y).set("w", w).set("h", h)
+			.set("image_width", image ? image->getImageWidth() : 0)
+			.set("image_height", image ? image->getImageHeight() : 0)
+			.set("available", rts::localPlayerHasRadar()).set("image", image ? image->getName().str() : "");
+	}
+	McpJson frame = McpJson::makeObject();
+	if (m_rightHUDWindow)
+	{
+		Int x, y, w, h;
+		m_rightHUDWindow->winGetScreenPosition(&x, &y);
+		m_rightHUDWindow->winGetSize(&w, &h);
+		frame.set("x", x).set("y", y).set("w", w).set("h", h);
+	}
+	for (size_t i = 0; i < m_smartSelectionGroups.size(); ++i)
+	{
+		GameWindow *win = m_smartSelectionButtons[i];
+		Int x, y, w, h;
+		win->winGetScreenPosition(&x, &y);
+		win->winGetSize(&w, &h);
+		cells.push(McpJson::makeObject().set("object", (Int)m_smartSelectionGroups[i].objectID)
+			.set("focused", isIndexSmartSelectionFocused((Int)i))
+			.set("visual_selected", BitIsSet(win->winGetInstanceData()->getState(), WIN_STATE_SELECTED) != 0).set("x", x).set("y", y).set("w", w).set("h", h)
+			.set("production", inspectUnitProduction(win, TRUE))
+			.set("visible", !TheWindowManager->isHidden(win)));
+	}
+	for (Int i = 0; i < MAX_BUILD_QUEUE_BUTTONS; ++i)
+	{
+		GameWindow *win = m_queueData[i].control;
+		if (!win || TheWindowManager->isHidden(win))
+		{
+			continue;
+		}
+		PushButtonData *data = (PushButtonData *)win->winGetUserData();
+		Int x, y, w, h;
+		win->winGetScreenPosition(&x, &y);
+		win->winGetSize(&w, &h);
+		queue.push(McpJson::makeObject().set("slot", i).set("seconds", data ? data->countdownSeconds : -1)
+			.set("enabled", win->winGetEnabled()).set("type", (Int)m_queueData[i].type)
+			.set("producer", m_queueData[i].producer ? (Int)m_queueData[i].producer->getID() : 0)
+			.set("production_id", m_queueData[i].type == PRODUCTION_UNIT ? (Int)m_queueData[i].productionID : -1)
+			.set("clock", data ? data->drawClock : 0).set("x", x).set("y", y).set("w", w).set("h", h));
+	}
+	McpJson commands = McpJson::makeArray();
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		GameWindow *button = m_commandWindows[i];
+		const CommandButton *command = button ? (const CommandButton *)GadgetButtonGetData(button) : nullptr;
+		if (command && !TheWindowManager->isHidden(button))
+		{
+			PushButtonData *data = (PushButtonData *)button->winGetUserData();
+			Int x, y, w, h;
+			button->winGetScreenPosition(&x, &y);
+			button->winGetSize(&w, &h);
+			commands.push(McpJson::makeObject().set("name", command->getName().str())
+				.set("auto_exit_active", isTunnelAutoExitButtonActive(button))
+				.set("key", TheHotKeyManager->getHotKeyForWindow(button).str())
+				.set("border", data ? (Int)data->colorBorder : 0).set("enabled", BitIsSet(button->winGetStatus(), WIN_STATUS_ENABLED) != 0)
+				.set("x", x).set("y", y).set("w", w).set("h", h));
+		}
+	}
+	McpJson groups = McpJson::makeArray();
+	for (size_t i = 0; i < m_commandGroupEntries.size(); ++i)
+	{
+		GameWindow *button = m_commandGroupButtons[i];
+		Int x, y, w, h;
+		button->winGetScreenPosition(&x, &y);
+		button->winGetSize(&w, &h);
+		groups.push(McpJson::makeObject().set("group", m_commandGroupEntries[i].group)
+			.set("x", x).set("y", y).set("w", w).set("h", h).set("visible", !TheWindowManager->isHidden(button)));
+	}
+	return McpJson::makeObject().set("groups", groups).set("cells", cells).set("queue", queue).set("commands", commands)
+		.set("rally_flags", (Int)m_rallyPointDrawableIDs.size()).set("focus", (Int)getSmartSelectionFocusObject())
+		.set("right_grid", usesRightSelectionGrid())
+		.set("right_frame", frame)
+		.set("radar", radar)
+		.set("background", m_rightHUDWindow && m_rightHUDWindow->winGetEnabledImage(0) ?
+			m_rightHUDWindow->winGetEnabledImage(0)->getName().str() : "")
+		.set("portrait_visible", m_rightHUDUnitSelectParent && !TheWindowManager->isHidden(m_rightHUDUnitSelectParent));
+}
+#endif
+
+#ifdef RTS_ZEROHOUR
+Bool ControlBar::hasSelectedTunnel() const
+{
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+	{
+		Object *obj = (*it)->getObject();
+		if (obj && obj->isLocallyControlled() && obj->getContain() &&
+			obj->getContain()->isTunnelContain() && isSmartSelectionFocused(obj))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+Bool ControlBar::isTunnelAutoExitButtonActive(GameWindow *window) const
+{
+	Bool evacuation = FALSE;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		if (window && window == m_commandWindows[i])
+		{
+			const CommandButton *command = (const CommandButton *)GadgetButtonGetData(window);
+			evacuation = command && command->getCommandType() == GUI_COMMAND_EVACUATE;
+			break;
+		}
+	}
+	if (!evacuation || !TheInGameUI || !TheInGameUI->isGameplayOverlayVisible())
+	{
+		return FALSE;
+	}
+	Bool found = FALSE;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+	{
+		Object *obj = (*it)->getObject();
+		if (obj && obj->isLocallyControlled() && obj->getContain() &&
+			obj->getContain()->isTunnelContain() && isSmartSelectionFocused(obj))
+		{
+			found = TRUE;
+			if (!obj->getControllingPlayer()->getTunnelSystem()->isAutoExitTunnel(obj))
+			{
+				return FALSE;
+			}
+		}
+	}
+	return found;
+}
+
+void ControlBar::updateTunnelModeButton()
+{
+	const Bool visible = hasSelectedTunnel();
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		GameWindow *button = m_commandWindows[i];
+		const CommandButton *command = button ? (const CommandButton *)GadgetButtonGetData(button) : nullptr;
+		if (command && command->getCommandType() == GUI_COMMAND_EVACUATE)
+		{
+			setCommandBarBorder(button, command->getCommandButtonMappedBorderType());
+			if (visible)
+			{
+				TheHotKeyManager->addHotKey(button, "v");
+			}
+		}
+	}
+}
+
+#endif
