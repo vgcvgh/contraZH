@@ -78,8 +78,34 @@ static Bool tryQuickCast( const CommandButton *commandButton )
 	if( commandButton == nullptr || TheGlobalData == nullptr )
 		return FALSE;
 
-	if( TheGlobalData->m_castMode == CastMode_Normal )
+	Bool guard = FALSE;
+#ifdef RTS_ZEROHOUR
+	guard = commandButton->getCommandType() == GUI_COMMAND_GUARD ||
+		commandButton->getCommandType() == GUI_COMMAND_GUARD_WITHOUT_PURSUIT ||
+		commandButton->getCommandType() == GUI_COMMAND_GUARD_FLYING_UNITS_ONLY;
+#endif
+	if( !guard && TheGlobalData->m_castMode == CastMode_Normal )
 		return FALSE;
+
+#if RTS_ZEROHOUR
+	// Area abilities keep their aiming phase even when ordinary commands use quick cast.
+	if (!guard && TheGlobalData->m_smartAttackMove &&
+		(commandButton->getCommandType() == GUI_COMMAND_FIRE_WEAPON ||
+		 commandButton->getRadiusCursorType() != RADIUSCURSOR_NONE ||
+		 commandButton->getEffectiveTargetDecalRadius() > 0.0f ||
+		 (commandButton->getSpecialPowerTemplate() &&
+		  commandButton->getSpecialPowerTemplate()->getRadiusCursorRadius() > 0.0f)))
+	{
+		return FALSE;
+	}
+	if( commandButton->getCommandType() == GUI_COMMAND_ATTACK_MOVE &&
+			(TheGlobalData->m_smartAttackMove ||
+			 (commandButton->getRadiusCursorType() != RADIUSCURSOR_NONE &&
+			  commandButton->getEffectiveTargetDecalRadius() > 0.0f)) )
+	{
+		return FALSE;
+	}
+#endif
 
 	// only from a hotkey -- see the note above
 	if( !HotKeyManager::isExecutingHotKey() )

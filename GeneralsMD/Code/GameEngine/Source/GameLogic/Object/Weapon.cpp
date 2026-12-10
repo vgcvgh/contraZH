@@ -1412,6 +1412,7 @@ UnsignedInt WeaponTemplate::fireWeaponTemplate
 		Player *owningPlayer = sourceObj->getControllingPlayer(); //Need to know so missiles don't collide with firer
 		Object *projectile = TheThingFactory->newObject( getProjectileTemplate(), owningPlayer->getDefaultTeam() );
 		projectile->setProducer(sourceObj);
+		projectile->copyWeaponScalars(sourceObj);
 
 		//If the player has battle plans (America Strategy Center), then apply those bonuses
 		//to this object if applicable. Internally it validates certain kinds of objects.
@@ -2589,6 +2590,8 @@ void Weapon::computeBonus(const Object *source, WeaponBonusConditionFlags extraB
 	const WeaponBonusSet* extra = m_template->getExtraBonus();
 	if (extra)
 		extra->appendBonuses(flags, bonus);
+
+	bonusRefObj->applyWeaponScalars(bonus);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -4290,32 +4293,22 @@ void Weapon::processRequestAssistance( const Object *requestingObject, Object *v
 //-------------------------------------------------------------------------------------------------
 void Weapon::getFiringLineOfSightOrigin(const Object* source, Coord3D& origin) const
 {
-	//GS 1-6-03
-	// Sorry, but we have to simplify this.  If we take the actual projectile launch pos, then
-	// that point can change. Take a Ranger with his gun on his shoulder.  His point is very high so
-	// he clears this check and transitions to attacking.  This puts his gun at waist level and
-	// now he fails this check so he transitions back.  Our height won't change.
-	origin.z += source->getGeometryInfo().getMaxHeightAbovePosition();
-
-/*
-	if (m_template->getProjectileTemplate() == nullptr)
+	Real height = source->getGeometryInfo().getMaxHeightAbovePosition();
+	if (TheGlobalData->m_smartAttackMove && source->isKindOf(KINDOF_VEHICLE) &&
+		m_template->getProjectileTemplate() && !source->isCurrentWeaponIgnoringLineOfSight())
 	{
-		// note that we want to measure from the top of the collision
-		// shape, not the bottom! (most objects have eyes a lot closer
-		// to their head than their feet. if we have really odd critters
-		// with eye-feet, we'll need to change this assumption.)
-		origin.z += source->getGeometryInfo().getMaxHeightAbovePosition();
+		const Drawable *draw = source->getDrawable();
+		Matrix3D launch(true);
+		Coord3D rotation = {0, 0, 0}, pitch = {0, 0, 0};
+		const AIUpdateInterface *ai = source->getAI();
+		const WhichTurretType turret = ai ? ai->getWhichTurretForWeaponSlot(m_wslot, nullptr) : TURRET_INVALID;
+		if (draw && draw->getProjectileLaunchOffset(m_wslot, m_curBarrel, &launch, turret, &rotation, &pitch))
+		{
+			// Pristine muzzle height stays stable while the turret turns and aims.
+			height = __min(height, __max(1.0f, launch.Get_Z_Translation()));
+		}
 	}
-	else
-	{
-		Matrix3D tmp(true);
-		Coord3D launchPos = {0.0f, 0.0f, 0.0f};
-		calcProjectileLaunchPosition(source, m_wslot, m_curBarrel, tmp, launchPos);
-		origin.x += launchPos.x - source->getPosition()->x;
-		origin.y += launchPos.y - source->getPosition()->y;
-		origin.z += launchPos.z - source->getPosition()->z;
-	}
-*/
+	origin.z += height;
 }
 
 //-------------------------------------------------------------------------------------------------

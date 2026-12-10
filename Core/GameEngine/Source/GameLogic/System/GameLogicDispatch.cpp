@@ -134,7 +134,7 @@ static void doMoveTo( Object *obj, const Coord3D *pos )
 
 // ------------------------------------------------------------------------------------------------
 // ------------------------------------------------------------------------------------------------
-static void doSetRallyPoint( Object *obj, const Coord3D& pos )
+static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *target = nullptr )
 {
 	Bool isLocalPlayer = obj->isLocallyControlled();
 
@@ -413,6 +413,24 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 
 	AIGroupPtr currentlySelectedGroup = nullptr;
 	GameMessage::Type msgType = msg->getType();
+	GameMessage::Type selectionType = msgType;
+#if defined(RTS_ZEROHOUR)
+	if (msgType == GameMessage::MSG_QUEUE_PLAYER_ORDER)
+	{
+		PlayerOrder queuedOrder;
+		if (!TheGlobalData->m_smartAttackMove || !queuedOrder.read(msg, TRUE))
+		{
+			return;
+		}
+		selectionType = queuedOrder.type;
+		const ObjectID sourceID = queuedOrder.explicitSource();
+		const Object *source = findObjectByID(sourceID);
+		if (sourceID != INVALID_ID && (!source || source->isEffectivelyDead() || source->getControllingPlayer() != msgPlayer))
+		{
+			return;
+		}
+	}
+#endif
 
 	if (isInGame())
 	{
@@ -430,7 +448,14 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 #endif
 				// ShigureUi 11/09/2026 a plain order acts on the whole selection; everything else
 				// prefers the smart selection focus and falls back to the selection
-				if( !GameMessage::isPlainOrder( msgType ) )
+#if defined(RTS_ZEROHOUR)
+				if (userData)
+				{
+					selectedGroup->add(static_cast<Object *>(userData));
+				}
+				else
+#endif
+				if( !GameMessage::isPlainOrder( selectionType ) )
 				{
 					msgPlayer->getCurrentFocusAsAIGroup( selectedGroup );
 				}
@@ -460,6 +485,84 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 			}
 		}
 	}
+
+#if defined(RTS_ZEROHOUR)
+	if (TheGlobalData->m_smartAttackMove && !userData &&
+		(msgType == GameMessage::MSG_QUEUE_PLAYER_ORDER || PlayerOrder::supports(msgType) || GameMessage::isPlainOrder(msgType) ||
+		 msgType == GameMessage::MSG_DOZER_CONSTRUCT || msgType == GameMessage::MSG_DOZER_CONSTRUCT_LINE ||
+		 msgType == GameMessage::MSG_TOGGLE_DEPLOY || msgType == GameMessage::MSG_INTERNET_HACK))
+	{
+		PlayerOrder order;
+		const Bool enqueue = msgType == GameMessage::MSG_QUEUE_PLAYER_ORDER;
+		const Bool valid = order.read(msg, enqueue);
+		Object *source = valid ? findObjectByID(order.explicitSource()) : nullptr;
+		if (source && source->getControllingPlayer() == msgPlayer)
+		{
+			if (!currentlySelectedGroup)
+			{
+				currentlySelectedGroup = TheAI->createGroup();
+			}
+			currentlySelectedGroup->removeAll();
+			currentlySelectedGroup->add(source);
+		}
+		if (currentlySelectedGroup && (!source || source->getControllingPlayer() == msgPlayer))
+		{
+			if (valid && order.type == GameMessage::MSG_DO_ATTACKMOVETO)
+			{
+				order.attackCohortID = currentlySelectedGroup->getID();
+				order.attackCohortFrame = TheGameLogic->getFrame();
+			}
+			const VecObjectID ids = currentlySelectedGroup->getAllIDs();
+			for (size_t i = 0; i < ids.size(); ++i)
+			{
+				Object *object = findObjectByID(ids[i]);
+				AIUpdateInterface *ai = object ? object->getAIUpdateInterface() : nullptr;
+				if (valid && (order.type == GameMessage::MSG_DO_GUARD_POSITION || order.type == GameMessage::MSG_DO_GUARD_OBJECT) &&
+					order.arguments.size() > 1 && order.arguments[1].value.integer == GUARDMODE_GUARD_FLYING_UNITS_ONLY &&
+					object && !object->canGuardAir())
+				{
+					continue;
+				}
+				if (ai)
+				{
+					if (enqueue && valid)
+					{
+						if (!order.isConstruction() || ai->getDozerAIInterface())
+						{
+							const Bool added = ai->enqueuePlayerOrder(order);
+							if (added && order.isConstruction())
+							{
+								break;
+							}
+						}
+					}
+					else if (!enqueue)
+					{
+						// A concrete attack replaces the previous movement order.
+
+						ai->clearPlayerOrders();
+						if (valid)
+						{
+							ai->notePlayerOrder(order);
+						}
+					}
+				}
+			}
+		}
+		if (enqueue || (currentlySelectedGroup && currentlySelectedGroup->isEmpty()))
+		{
+			if (currentlySelectedGroup)
+			{
+#if RETAIL_COMPATIBLE_AIGROUP
+				TheAI->destroyGroup(currentlySelectedGroup);
+#else
+				currentlySelectedGroup->removeAll();
+#endif
+			}
+			return;
+		}
+	}
+#endif
 
 #ifdef DEBUG_LOGGING
 	AsciiString commandName;
@@ -702,6 +805,30 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		}
 #endif
 
+#if defined(RTS_ZEROHOUR)
+		case GameMessage::MSG_WORKER_ENTER_TUNNEL:
+		{
+			Object *worker = findObjectByID(msg->getArgument(0)->objectID);
+			Object *tunnel = findObjectByID(msg->getArgument(1)->objectID);
+			if (worker && tunnel && worker->getControllingPlayer() == msgPlayer && worker->getAI() &&
+				worker->isKindOf(KINDOF_DOZER) && worker->isKindOf(KINDOF_INFANTRY) &&
+				tunnel->getContain() && tunnel->getContain()->isTunnelContain() &&
+				worker->getRelationship(tunnel) == ALLIES &&
+				TheActionManager->canEnterObject(worker, tunnel, CMD_FROM_PLAYER, CHECK_CAPACITY))
+			{
+				worker->getAI()->clearPlayerOrders();
+				worker->getAI()->aiEnter(tunnel, CMD_FROM_PLAYER);
+			}
+			break;
+		}
+
+		case GameMessage::MSG_SET_AUTO_ATTACK_IN_RANGE:
+		{
+			msgPlayer->setAutoAttackInRange(msg->getArgument(0)->boolean);
+			break;
+		}
+#endif
+
 		case GameMessage::MSG_ENTER:
 		{
 			onEnter(msg, currentlySelectedGroup);
@@ -869,6 +996,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_CANCEL_UPGRADE:
 		{
 			onCancelUpgrade(msg, currentlySelectedGroup);
+#ifdef RTS_ZEROHOUR
+			if (TheControlBar)
+			{
+				TheControlBar->updatePendingProductionCancels();
+			}
+#endif
 			break;
 		}
 		case GameMessage::MSG_QUEUE_UNIT_CREATE:
@@ -879,6 +1012,12 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 		case GameMessage::MSG_CANCEL_UNIT_CREATE:
 		{
 			onCancelUnitCreate(msg, currentlySelectedGroup);
+#ifdef RTS_ZEROHOUR
+			if (TheControlBar)
+			{
+				TheControlBar->updatePendingProductionCancels();
+			}
+#endif
 			break;
 		}
 		case GameMessage::MSG_MOVE_UNIT_CREATE_EARLIER:
@@ -1592,7 +1731,36 @@ bool GameLogic::onDoAttackmoveto(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &curr
 	if (currentlySelectedGroup)
 	{
 		currentlySelectedGroup->releaseWeaponLockForGroup(LOCKED_TEMPORARILY);	// release any temporary locks.
+#ifdef RTS_ZEROHOUR
+		if (msg->getArgumentCount() > 2 && msg->getArgumentDataType(2) == ARGUMENTDATATYPE_OBJECTID)
+		{
+			Object *target = findObjectByID(msg->getArgument(2)->objectID);
+			Player *player = ThePlayerList->getNthPlayer(msg->getPlayerIndex());
+			if (!target || !player || target->isEffectivelyDead() || target->isContained() ||
+				player->getRelationship(target->getTeam()) != ENEMIES ||
+				target->getShroudedStatus(player->getPlayerIndex()) != OBJECTSHROUD_CLEAR)
+			{
+				return true;
+			}
+			const VecObjectID ids = currentlySelectedGroup->getAllIDs();
+			for (size_t i = 0; i < ids.size(); ++i)
+			{
+				Object *unit = findObjectByID(ids[i]);
+				const CanAttackResult result = unit ? unit->getAbleToAttackSpecificObject(ATTACK_NEW_TARGET, target, CMD_FROM_PLAYER) : ATTACKRESULT_NOT_POSSIBLE;
+				if (unit && result != ATTACKRESULT_POSSIBLE && result != ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+				{
+					currentlySelectedGroup->remove(unit);
+				}
+			}
+			currentlySelectedGroup->groupAttackObject(target, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER);
+			return true;
+		}
+		const Bool targetAtCursor = msg->getArgumentCount() > 1 &&
+			msg->getArgumentDataType(1) == ARGUMENTDATATYPE_BOOLEAN && msg->getArgument(1)->boolean;
+		currentlySelectedGroup->groupAttackMoveToPosition( &dest, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER, targetAtCursor );
+#else
 		currentlySelectedGroup->groupAttackMoveToPosition( &dest, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
+#endif
 	}
 
 	return true;
@@ -1671,6 +1839,26 @@ bool GameLogic::onDoStop(MAYBE_UNUSED GameMessage *msg, AIGroupPtr &currentlySel
 {
 	if (currentlySelectedGroup)
 	{
+#ifdef RTS_ZEROHOUR
+		const VecObjectID &ids = currentlySelectedGroup->getAllIDs();
+		for (VecObjectID::const_iterator it = ids.begin(); it != ids.end(); ++it)
+		{
+			Object *object = findObjectByID(*it);
+			AIUpdateInterface *ai = object ? object->getAI() : nullptr;
+			if (ai)
+			{
+				ai->setPlayerStoppedFire(TRUE);
+			}
+			if (object && object->getObjectExitInterface())
+			{
+				object->clearRallyRoute();
+			}
+		}
+		if (TheControlBar)
+		{
+			TheControlBar->markUIDirty();
+		}
+#endif
 		currentlySelectedGroup->groupIdle(CMD_FROM_PLAYER);
 	}
 

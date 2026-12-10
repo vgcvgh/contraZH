@@ -34,6 +34,7 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "GameLogic/Module/ConvertToHijackedVehicleCrateCollide.h"
 
 #include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
@@ -669,6 +670,12 @@ Bool ActionManager::canEnterObject( const Object *obj, const Object *objectToEnt
 		if (!collide)
 			continue;
 
+		if (collide->isHijackedVehicleCrateCollide() &&
+			static_cast<ConvertToHijackedVehicleCrateCollide *>(*m)->canPlanCapture(objectToEnter))
+		{
+			return TRUE;
+		}
+
 		if( collide->wouldLikeToCollideWith( objectToEnter ) )
 		{
 			//I thought this was a little confusing that it would return TRUE here before
@@ -1046,7 +1053,8 @@ Bool ActionManager::canHijackVehicle( const Object *obj, const Object *objectToH
 		if (!collide)
 			continue;
 
-		if( collide->wouldLikeToCollideWith( objectToHijack ) && collide->isHijackedVehicleCrateCollide() )
+		if( collide->isHijackedVehicleCrateCollide() &&
+			static_cast<ConvertToHijackedVehicleCrateCollide *>(*m)->canPlanCapture(objectToHijack) )
 		{
 			return TRUE;
 		}
@@ -1661,7 +1669,7 @@ Bool ActionManager::canDoSpecialPowerAtLocation( const Object *obj, const Coord3
 
 		if (checkSourceRequirements)
 		{
-			if( mod->getPercentReady() < 1.0f )
+			if( !mod->isReadyForCommand(commandOptions) )
 			{
 				//Not fully ready
 				return false;
@@ -1901,7 +1909,7 @@ Bool ActionManager::canDoSpecialPowerAtObject( const Object *obj, const Object *
 	{
 		if (checkSourceRequirements)
 		{
-			if( mod->getPercentReady() < 1.0f )
+			if( !mod->isReadyForCommand(commandOptions) )
 			{
 				//Not fully ready
 				return false;
@@ -2309,7 +2317,7 @@ Bool ActionManager::canDoSpecialPower( const Object *obj, const SpecialPowerTemp
 	{
 		if (checkSourceRequirements)
 		{
-			if( mod->getPercentReady() < 1.0f )
+			if( !mod->isReadyForCommand(commandOptions) )
 			{
 				//Not fully ready
 				return false;

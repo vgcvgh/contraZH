@@ -30,6 +30,7 @@
 
 #include "GameLogic/Module/UpdateModule.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/PlayerOrder.h"
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/LocomotorSet.h"
@@ -208,6 +209,7 @@ public:
   Bool        m_forceFireAllWeapons;		///< Attack ground fires every ground capable weapon on every turret.
   // TheSuperHackers @feature May this object return fire when attacked while the Hold Fire stance is active?
   Bool        m_holdFireAllowsRetaliation;
+	Bool m_producedUnitsFollow;
 	UnsignedInt						m_autoAcquireEnemiesWhenIdle;
 #ifdef ALLOW_SURRENDER
  	UnsignedInt						m_surrenderDuration;					///< when we surrender, how long we stay surrendered.
@@ -281,7 +283,7 @@ protected:
 	virtual void privateGuardRetaliate( Object *victim, const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource );				///< retaliate and attack attacker -- but with guard restrictions
 	virtual void privateAttackTeam( const Team *team, Int maxShotsToFire, CommandSourceType cmdSource );							///< attack the given team
 	virtual void privateAttackPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource );						///< attack given spot
-	virtual void privateAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource );			///< attack move to the given location
+	virtual void privateAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource, const Coord3D *cursorTarget = nullptr );			///< attack move to the given location
 	virtual void privateAttackFollowWaypointPath( const Waypoint *way, Int maxShotsToFire, Bool asTeam, CommandSourceType cmdSource );			///< attack move along the following waypoint path, potentially as a team
 	virtual void privateHunt( CommandSourceType cmdSource );														///< begin "seek and destroy"
 	virtual void privateRepair( Object *obj, CommandSourceType cmdSource );						///< repair the given object
@@ -382,6 +384,24 @@ public:
 	virtual ObjectID getBuildingToNotPathAround() const { return INVALID_ID; }
 
 	// AI Interface implementation -----------------------------------------------------------------------
+	Bool enqueuePlayerOrder(const PlayerOrder &order);
+	void notePlayerOrder(const PlayerOrder &order);
+	void clearPlayerOrders();
+	ObjectID getMoveAttackTargetID() const { return m_moveAttackTargetID; }
+	void updatePlayerOrders();
+	Bool hasMovementContinuation() const;
+	void beginRallyRoute(Object *source, Bool waitForExit);
+	void clearRallyRouting();
+	void clearProductionFollow() { m_productionFollowID = INVALID_ID; }
+	ObjectID getProductionFollowID() const { return m_productionFollowID; }
+	void updateProductionFollow();
+	void updateRallyRouting();
+	ObjectID getRallyRoutingTarget() const { return m_rallyDestinationID; }
+	Int getRallyRoutingPhase() const { return m_rallyPhase; }
+	void parkNearRallyTarget(const Object *target, Bool preserveRoute = FALSE);
+
+	const std::vector<PlayerOrder> &getPlayerOrders() const { return m_playerOrders; }
+	const PlayerOrder *getActivePlayerOrder() const { return m_hasPlayerOrder ? &m_activePlayerOrder : nullptr; }
 	virtual Bool isIdle() const;
 	virtual Bool isAttacking() const;
 	virtual Bool isClearingMines() const;
@@ -500,6 +520,14 @@ public:
 
 	// Pathfinding ---------------------------------------------------------------------------------------
 private:
+	ObjectID m_productionFollowID;
+	ObjectID m_rallyDestinationID;
+	ObjectID m_rallyCrateID;
+	Int m_rallyPhase;
+	UnsignedInt m_rallyDeadline;
+	UnsignedInt m_rallyPoll;
+	Coord3D m_rallyProgressPosition;
+	std::vector<ObjectID> m_rallyVisited;
 	Bool computePath(PathfindServicesInterface* pathfinder, Coord3D* destination);	///< computes path to destination, returns false if no path
 	Bool computeAttackPath(PathfindServicesInterface* pathfinder, const Object* victim, const Coord3D* victimPos);	///< computes path to attack the current target, returns false if no path
 #ifdef ALLOW_SURRENDER
@@ -553,7 +581,7 @@ public:
 
 	const LocomotorSet& getLocomotorSet(void) const { return m_locomotorSet; }
 	void setPathExtraDistance(Real dist) { m_pathExtraDistance = dist; }
-	Real getPathExtraDistance() const { return m_pathExtraDistance; }
+	Real getPathExtraDistance() const { return hasMovementContinuation() ? MAX(m_pathExtraDistance, 60.0f) : m_pathExtraDistance; }
 
 	virtual Bool chooseLocomotorSet(LocomotorSetType wst);
 
@@ -580,6 +608,7 @@ public:
 
 	void setCurrentVictim( const Object *nemesis );			///<  Current victim.
 	Object *getCurrentVictim() const;
+	void orderFiringPassengers(Object *victim, CommandSourceType commandSrc, Bool replaceTarget);
 	virtual void notifyVictimIsDead() { }
 
 	// if we are attacking a position (and NOT an object), return it. otherwise return null.
@@ -601,7 +630,7 @@ public:
 	///< States should call this with calledByAI set true to prevent them from checking every frame
 	///< States that are doing idle checks should call with calledDuringIdle set true so that they check their
 
-	Object *getNextMoodTarget( Bool calledByAI, Bool calledDuringIdle );
+	Object *getNextMoodTarget( Bool calledByAI, Bool calledDuringIdle, const Coord3D *attackMoveDestination = nullptr, Bool targetAtCursor = false );
 	UnsignedInt getNextMoodCheckTime() const { return m_nextMoodCheckTime; }
 
 	// This function will return a combination of MoodMatrixParameter flags.
@@ -611,6 +640,8 @@ public:
 
 	// TheSuperHackers @feature Hold Fire stance -- suppresses automatic target acquisition,
 	// while still allowing explicitly commanded attacks.
+	void setPlayerStoppedFire(Bool stopped);
+	Bool isPlayerFireStopped() const;
 	Bool isHoldingFire() const { return m_isHoldingFire; }	///< is this object itself holding fire?
 	void setHoldingFire( Bool holding );										///< set the hold fire stance (logic side only!)
 	Bool isFireSuppressedByHoldFire() const;								///< are we, or any container we are inside of, holding fire?
@@ -657,6 +688,9 @@ public:
 	Bool canAutoAcquire() const { return getAIUpdateModuleData()->m_autoAcquireEnemiesWhenIdle; }
 
 	Bool canAutoAcquireWhileStealthed() const;
+	Bool hasAutomaticCombat() const;
+	Bool canTrackVisibleTarget(Object *target) const;
+	Object *findRetaliationAircraft(const Object *current) const;
 
 	/// True when this object is forbidden from firing while it is moving.
 	Bool mustHoldStillToFire() const { return BitIsSet(getAIUpdateModuleData()->m_autoAcquireEnemiesWhenIdle, AAS_Idle_Not_While_Moving); }
@@ -726,6 +760,7 @@ protected:
 public:
 
 	StateID getCurrentStateID() const { return getStateMachine()->getCurrentStateID(); }	///< return the id of the current state of the machine
+	AIAttackMoveToState *getAttackMoveState() { return m_stateMachine->getAttackMoveState(); }
 /// @ todo -- srj sez: JBA NUKE THIS CODE, IT IS EVIL
 	void friend_addToWaypointGoalPath( const Coord3D *pathPoint ) { getStateMachine()->addToGoalPath(pathPoint); }
 
@@ -779,6 +814,7 @@ private:
 	// this should only be called by load/save, or by chooseLocomotorSet.
 	// it does no sanity checking; it just jams it in.
 	Bool chooseLocomotorSetExplicit(LocomotorSetType wst);
+	Bool resumeMoveAttackTarget();
 
 private:
 	UnsignedInt					m_priorWaypointID;						///< ID of the path we followed to before the most recent one
@@ -869,6 +905,7 @@ private:
 	UnsignedInt		m_nextMoodCheckTime;
 	// TheSuperHackers @feature Hold Fire stance. True when this object will not auto-acquire targets.
 	Bool					m_isHoldingFire;
+	Bool					m_playerStoppedFire;
 	WeaponSlotType	m_queuedShotsSlot;
 	Int						m_queuedShotsLeft;
 	Coord3D				m_queuedShotsPos;
@@ -904,6 +941,8 @@ private:
 	Bool				m_isBlocked;
 	Bool				m_isBlockedAndStuck;				///< True if we are stuck & need to recompute path.
 	Bool				m_forceMoveBackwards;				///< True while executing a REVERSE_MOVE order; forces the locomotor to drive backwards.
+	Bool m_preserveTurretTargets;	///< Only true while a player movement command changes the chassis state.
+	ObjectID m_moveAttackTargetID;	///< A movement order retains this enemy until the unit stops.
 	Bool				m_upgradedLocomotors;
 	Bool				m_canPathThroughUnits;			///< Can path through units.
 	Bool				m_randomlyOffsetMoodCheck;	///< If true, randomly offset the mood check rate next time, to avoid "spiking" of ai checks
@@ -924,6 +963,10 @@ private:
 	Real        m_loadAccelFactor;
 	Real        m_loadLiftFactor;
 
+	std::vector<PlayerOrder> m_playerOrders;
+	PlayerOrder m_activePlayerOrder;
+	Bool m_hasPlayerOrder;
+	UnsignedInt m_playerOrderFrame;
 	mutable AICommandParmsStorage m_jammedOrder;	///< newest script order held while jammed, stored from the const command gate
 	mutable Int m_jammedOrderPlayer;				///< player index that gave m_jammedOrder, -1 if none
 };
