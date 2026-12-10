@@ -49,6 +49,7 @@
 // USER INCLUDES //////////////////////////////////////////////////////////////
 #include "Common/AudioEventRTS.h"
 #include "Common/Language.h"
+#include "Common/GlobalData.h"
 #include "Common/GameAudio.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GameWindowManager.h"
@@ -75,6 +76,9 @@ static Bool buttonTriggersOnMouseDown(GameWindow *window)
 	if (BitIsSet( window->winGetStatus(), WIN_STATUS_CHECK_LIKE )) {
 		onDown = true;
 	}
+#ifdef RTS_ZEROHOUR
+	onDown = TRUE;
+#endif
 	return onDown;
 }
 
@@ -266,6 +270,7 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 					else
 						BitSet( instData->m_state, WIN_STATE_SELECTED );
 
+
 					TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED_RIGHT,
 																							(WindowMsgData)window, mData1 );
 
@@ -275,6 +280,10 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 
 					// just select as normal
 					BitSet( instData->m_state, WIN_STATE_SELECTED );
+#ifdef RTS_ZEROHOUR
+					TheWindowManager->winSendSystemMsg(instData->getOwner(), GBM_SELECTED_RIGHT,
+						(WindowMsgData)window, mData1);
+#endif
 
 				}
 
@@ -302,8 +311,10 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 						BitIsSet( window->winGetStatus(), WIN_STATUS_CHECK_LIKE ) == FALSE )
 				{
 
+#ifndef RTS_ZEROHOUR
 					TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED_RIGHT,
 																							(WindowMsgData)window, mData1 );
+#endif
 
 					BitClear( instData->m_state, WIN_STATE_SELECTED );
 
@@ -348,8 +359,10 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 								BitIsSet( window->winGetStatus(), WIN_STATUS_CHECK_LIKE ) == FALSE )
 						{
 
+#ifndef RTS_ZEROHOUR
 							TheWindowManager->winSendSystemMsg( instData->getOwner(), GBM_SELECTED,
 																									(WindowMsgData)window, 0 );
+#endif
 
 							BitClear( instData->m_state, WIN_STATE_SELECTED );
 
@@ -358,6 +371,12 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 					}
 					else
 					{
+#ifdef RTS_ZEROHOUR
+						if (BitIsSet(mData2, KEY_STATE_AUTOREPEAT))
+						{
+							break;
+						}
+#endif
 
 						//
 						// for 'check-like' buttons we have "dual state", we flip the selected status
@@ -381,6 +400,10 @@ WindowMsgHandledType GadgetPushButtonInput( GameWindow *window,
 
 							// just select as normal
 							BitSet( instData->m_state, WIN_STATE_SELECTED );
+#ifdef RTS_ZEROHOUR
+							TheWindowManager->winSendSystemMsg(instData->getOwner(), GBM_SELECTED,
+								(WindowMsgData)window, mData1);
+#endif
 
 						}
 
@@ -631,7 +654,7 @@ void GadgetButtonSetBorder( GameWindow *g, Color color, Bool drawBorder = TRUE )
 // GadgetButtonDrawClock ======================================================
 /** Set to draw a rectClock on the button */
 //=============================================================================
-void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawClock( GameWindow *g, Real percent, Color color )
 {
 
 	if( g == nullptr )
@@ -652,7 +675,7 @@ void GadgetButtonDrawClock( GameWindow *g, Int percent, Color color )
 // GadgetButtonDrawInverseClock ======================================================
 /** Set to draw an inversed rectClock on the button */
 //=============================================================================
-void GadgetButtonDrawInverseClock( GameWindow *g, Int percent, Color color )
+void GadgetButtonDrawInverseClock( GameWindow *g, Real percent, Color color )
 {
 
 	if( g == nullptr )

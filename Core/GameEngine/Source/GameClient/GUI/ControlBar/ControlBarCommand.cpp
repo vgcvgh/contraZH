@@ -59,6 +59,9 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/ControlBar.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/UnitStatusHUD.h"
+#endif
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
@@ -562,6 +565,116 @@ void ControlBar::resetBuildQueueData()
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#ifdef RTS_ZEROHOUR
+Bool ControlBar::isProductionCancelPending(Object *producer, const ProductionEntry *entry) const
+{
+	if (!producer || !entry)
+	{
+		return FALSE;
+	}
+	for (std::vector<PendingProductionCancel>::const_iterator it = m_pendingProductionCancels.begin();
+		it != m_pendingProductionCancels.end(); ++it)
+	{
+		if (it->producer == producer->getID() &&
+			((entry->getProductionType() == PRODUCTION_UNIT && !it->upgrade && it->productionID == entry->getProductionID()) ||
+			(entry->getProductionType() == PRODUCTION_UPGRADE && it->upgrade == entry->getProductionUpgrade())))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+const ProductionEntry *ControlBar::nextVisibleProduction(Object *producer, const ProductionEntry *entry) const
+{
+	if (!canInspectPrivateActivity(producer))
+	{
+		return nullptr;
+	}
+	ProductionUpdateInterface *pu = producer->getProductionUpdateInterface();
+	entry = entry ? pu->nextProduction(entry) : pu->firstProduction();
+	while (entry && isProductionCancelPending(producer, entry))
+	{
+		entry = pu->nextProduction(entry);
+	}
+	return entry;
+}
+
+void ControlBar::previewProductionCancel(const std::list<Drawable *> &factories, Object *producer, ProductionID id,
+	const ThingTemplate *thing, const UpgradeTemplate *upgrade, Bool all)
+{
+	ObjectVector producers;
+	for (DrawableListCIt it = factories.begin(); it != factories.end(); ++it)
+	{
+		Object *factory = (*it)->getObject();
+		ProductionUpdateInterface *pu = factory->getProductionUpdateInterface();
+		producers.push_back(factory);
+		if (!all && factory != producer)
+		{
+			continue;
+		}
+		for (const ProductionEntry *entry = pu->firstProduction(); entry; entry = pu->nextProduction(entry))
+		{
+			const Bool match = upgrade ? entry->getProductionType() == PRODUCTION_UPGRADE && entry->getProductionUpgrade() == upgrade :
+				entry->getProductionType() == PRODUCTION_UNIT && (all ? entry->getProductionObject() == thing : entry->getProductionID() == id);
+			if (match && !isProductionCancelPending(factory, entry))
+			{
+				PendingProductionCancel pending;
+				pending.producer = factory->getID();
+				pending.productionID = entry->getProductionID();
+				pending.upgrade = upgrade;
+				pending.frame = TheGameLogic->getFrame();
+				m_pendingProductionCancels.push_back(pending);
+			}
+		}
+	}
+	// Only the display is predicted; the queued message still performs cancellation and refunds.
+	if (m_currContext == CB_CONTEXT_MULTI_SELECT)
+	{
+		populateMultiSelectBuildQueue(&producers);
+		updateContextMultiSelect();
+	}
+	else
+	{
+		populateBuildQueue(producer);
+		updateContextCommand();
+	}
+}
+
+void ControlBar::updatePendingProductionCancels()
+{
+	for (std::vector<PendingProductionCancel>::iterator it = m_pendingProductionCancels.begin();
+		it != m_pendingProductionCancels.end();)
+	{
+		Object *producer = TheGameLogic->findObjectByID(it->producer);
+		ProductionUpdateInterface *pu = producer ? producer->getProductionUpdateInterface() : nullptr;
+		Bool exists = FALSE;
+		for (const ProductionEntry *entry = pu ? pu->firstProduction() : nullptr; entry; entry = pu->nextProduction(entry))
+		{
+			if (it->upgrade ? entry->getProductionType() == PRODUCTION_UPGRADE && entry->getProductionUpgrade() == it->upgrade :
+				entry->getProductionType() == PRODUCTION_UNIT && entry->getProductionID() == it->productionID)
+			{
+				exists = TRUE;
+				break;
+			}
+		}
+		if (!exists || TheGameLogic->getFrame() - it->frame > 3 * LOGICFRAMES_PER_SECOND)
+		{
+			it = m_pendingProductionCancels.erase(it);
+			if (exists)
+			{
+				m_displayedQueueCount = (UnsignedInt)-1;
+				m_displayedQueueSignature.clear();
+			}
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+#endif
+
 void ControlBar::populateBuildQueue( Object *producer )
 {
 /// @todo srj -- remove hard-coding here, please
@@ -612,6 +725,11 @@ void ControlBar::populateBuildQueue( Object *producer )
 
 		//Clear any potential veterancy rank, or else we'll see it when it's empty!
 		GadgetButtonDrawOverlayImage( m_queueData[ i ].control, nullptr );
+#ifdef RTS_ZEROHOUR
+		GadgetButtonDrawCountdown(m_queueData[i].control, -1);
+		PushButtonData *buttonData = (PushButtonData *)m_queueData[i].control->winGetUserData();
+		buttonData->drawClock = NO_CLOCK;
+#endif
 
 	}
 
@@ -628,6 +746,12 @@ void ControlBar::populateBuildQueue( Object *producer )
 	{
 
 		// don't go above how many queue windows we have
+#ifdef RTS_ZEROHOUR
+		if (isProductionCancelPending(producer, production))
+		{
+			continue;
+		}
+#endif
 		if( windowIndex >= MAX_BUILD_QUEUE_BUTTONS )
 			break;  // exit for
 
@@ -739,6 +863,11 @@ void ControlBar::updateContextCommand()
 
 	// get production update for those objects that have one
 	ProductionUpdateInterface *pu = obj ? obj->getProductionUpdateInterface() : nullptr;
+#ifdef RTS_ZEROHOUR
+	const ProductionEntry *head = pu ? nextVisibleProduction(obj, nullptr) : nullptr;
+#else
+	const ProductionEntry *head = pu ? pu->firstProduction() : nullptr;
+#endif
 
 	//
 	// when we have a production update, we show the build queue when there is actually
@@ -749,7 +878,11 @@ void ControlBar::updateContextCommand()
 	if( m_contextParent[ CP_BUILD_QUEUE ]->winIsHidden() == TRUE )
 	{
 
-		if( pu && pu->firstProduction() != nullptr )
+		if( head
+#ifdef RTS_ZEROHOUR
+			&& !usesRightSelectionGrid()
+#endif
+		)
 		{
 
 			// don't show the portrait image
@@ -765,7 +898,7 @@ void ControlBar::updateContextCommand()
 	else
 	{
 
-		if( pu && pu->firstProduction() == nullptr )
+		if( pu && !head )
 		{
 
 			// hide the build queue
@@ -801,7 +934,7 @@ void ControlBar::updateContextCommand()
 			// update the build percentage on the first thing (the thing that's being built)
 			// in the queue
 			//
-			const ProductionEntry *produce = pu->firstProduction();
+			const ProductionEntry *produce = head;
 			if( produce )
 			{
 				static NameKeyType winID = TheNameKeyGenerator->nameToKey( "ControlBar.wnd:ButtonQueue01" );
@@ -813,6 +946,16 @@ void ControlBar::updateContextCommand()
 				//				text.format( L"%.0f%%", produce->getPercentComplete() );
 				//				GadgetButtonSetText( win, text );
 
+				#ifdef RTS_ZEROHOUR
+				Real percentComplete = 0.0f;
+				const Int frames = pu->getRemainingProductionFrames(produce, &percentComplete);
+				GadgetButtonDrawInverseClock(win, percentComplete, m_buildUpClockColor);
+				if (TheGlobalData->m_buildTimerDisplayMode != BuildTimerDisplayMode_None)
+				{
+				    GadgetButtonDrawCountdown(win, frames < 0 ? BUTTON_COUNTDOWN_WAITING :
+				        (frames + LOGICFRAMES_PER_SECOND - 1) / LOGICFRAMES_PER_SECOND);
+				}
+				#else
 				GadgetButtonDrawInverseClock(win,produce->getPercentComplete(), m_buildUpClockColor);
 
 				// TheSuperHackers @feature Remaining build time on the head queue slot.
@@ -838,6 +981,7 @@ void ControlBar::updateContextCommand()
 							( remainingFrames + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND );
 					}
 				}
+				#endif
 
 			}
 
@@ -1058,6 +1202,48 @@ static Int getRappellerCount(Object* obj)
 	return num;
 }
 
+Int ControlBar::getCommandCountdownSeconds( const CommandButton *command, Object *obj ) const
+{
+	if (!command || !obj)
+	{
+		return -1;
+	}
+	UnsignedInt readyFrame = FOREVER;
+	switch (command->getCommandType())
+	{
+		case GUI_COMMAND_FIRE_WEAPON:
+		case GUI_COMMAND_TOGGLE_FIRE_WEAPON:
+		{
+			const Weapon *weapon = obj->getWeaponInWeaponSlot(command->getWeaponSlot());
+			if (weapon && weapon->getStatus() == RELOADING_CLIP)
+			{
+				readyFrame = weapon->getPossibleNextShotFrame();
+			}
+			break;
+		}
+		case GUI_COMMAND_SPECIAL_POWER:
+		case GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT:
+		case GUI_COMMAND_SPECIAL_POWER_CONSTRUCT:
+		case GUI_COMMAND_SPECIAL_POWER_CONSTRUCT_FROM_SHORTCUT:
+		{
+			SpecialPowerModuleInterface *power = command->getSpecialPowerTemplate() ?
+				obj->getSpecialPowerModule(command->getSpecialPowerTemplate()) : nullptr;
+			if (power && !power->isReady())
+			{
+				readyFrame = power->getReadyFrame();
+			}
+			break;
+		}
+	}
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (readyFrame == FOREVER || readyFrame <= now)
+	{
+		return -1;
+	}
+	const UnsignedInt remaining = readyFrame - now;
+	return remaining / LOGICFRAMES_PER_SECOND + (remaining % LOGICFRAMES_PER_SECOND != 0);
+}
+
 //-------------------------------------------------------------------------------------------------
 /** What's the status between 'obj' and the 'command' at present.  Can we do it?  Are
 	* we already doing it?  Can ya dig it? */
@@ -1129,6 +1315,17 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 	if ( obj->isDisabledByType( DISABLED_CHRONO ) )
         return COMMAND_RESTRICTED;
  
+#if RTS_ZEROHOUR
+	if (BitIsSet(command->getOptions(), REQUIRES_POWER))
+	{
+		const Player *player = obj->getControllingPlayer();
+		if (!player || !player->getEnergy()->hasSufficientPower())
+		{
+			return COMMAND_RESTRICTED;
+		}
+	}
+#endif
+
 	//Other disabled objects are unable to use buttons -- so gray them out.
 	Bool disabled = obj->isDisabled();
 
@@ -1403,8 +1600,12 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 					// only draw the clock when reloading a clip, not when merely between shots, since that's usually a tiny amount of time
 					if ( w->getStatus() == RELOADING_CLIP)
 					{
-						Int percent = w->getPercentReadyToFire() * 100;
+						Real percent = w->getPercentReadyToFire() * 100.0f;
 						GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor );
+						if (TheGlobalData->m_buildTimerDisplayMode != BuildTimerDisplayMode_None)
+						{
+							GadgetButtonDrawCountdown(applyToWin, getCommandCountdownSeconds(command, obj));
+						}
 					}
 					return COMMAND_NOT_READY;
 				}
@@ -1463,7 +1664,11 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 		{
 
 			// if we have no contained objects we can't evacuate anything
-			if( !obj->getContain() || obj->getContain()->getContainCount() <= 0 )
+			if( !obj->getContain() || (obj->getContain()->getContainCount() <= 0
+#ifdef RTS_ZEROHOUR
+				&& !(command->getCommandType() == GUI_COMMAND_EVACUATE && obj->getContain()->isTunnelContain())
+#endif
+				) )
 				return COMMAND_RESTRICTED;
 
       if ( obj->isDisabledByType( DISABLED_SUBDUED ) || obj->isDisabledByType( DISABLED_FROZEN ) )
@@ -1522,22 +1727,19 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 				DEBUG_CRASH(( "Object %s does not contain special power module (%s) to execute.  Did you forget to add it to the object INI?",
 											obj->getTemplate()->getName().str(), command->getSpecialPowerTemplate()->getName().str() ));
 			}
+#if RTS_ZEROHOUR
+			else if( mod->isReadyForCommand(command->getOptions()) == FALSE )
+#else
 			else if( mod->isReady() == FALSE )
+#endif
 			{
-				Int percent =  mod->getPercentReady() * 100;
+				Real percent = mod->getPercentReady() * 100.0f;
 
 				GadgetButtonDrawInverseClock( applyToWin, percent, m_buildUpClockColor );
 
-				// TheSuperHackers @feature Remaining recharge time. getReadyFrame is an absolute
-				// frame, and already accounts for paused and shared/synced powers.
 				if( TheGlobalData->m_buildTimerDisplayMode != BuildTimerDisplayMode_None )
 				{
-					UnsignedInt now = TheGameLogic->getFrame();
-					UnsignedInt readyFrame = mod->getReadyFrame();
-					UnsignedInt remainingFrames = ( readyFrame > now ) ? ( readyFrame - now ) : 0;
-					// integer ceiling -- see formatBuildTimeForTooltip for why not the float form
-					GadgetButtonDrawCountdown( applyToWin,
-						( remainingFrames + LOGICFRAMES_PER_SECOND - 1 ) / LOGICFRAMES_PER_SECOND );
+					GadgetButtonDrawCountdown(applyToWin, getCommandCountdownSeconds(command, obj));
 				}
 
 				return COMMAND_NOT_READY;

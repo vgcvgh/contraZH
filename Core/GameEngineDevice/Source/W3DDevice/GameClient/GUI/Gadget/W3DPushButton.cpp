@@ -52,6 +52,11 @@
 #include "GameClient/GameWindowGlobal.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/UnitStatusHUD.h"
+#include "Common/Override.h"
+#include "GameClient/ControlBar.h"
+#endif
 #include "GameClient/Display.h"
 // TheSuperHackers @feature for the command bar hotkey overlay
 #include "Common/GlobalData.h"
@@ -90,18 +95,30 @@ void W3DGadgetPushButtonImageDrawOne(GameWindow *window, WinInstanceData *instDa
 static DisplayString *s_countdownString = nullptr;
 static Int s_countdownLastSeconds = -1;
 static Int s_countdownLastMode = -1;
+static Int s_countdownPointSize = -1;
 static DisplayString *s_letterStrings[ 256 ] = { nullptr };
+#ifdef RTS_ZEROHOUR
+static DisplayString *s_autoExitString = nullptr;
+#endif
 
 // the plate behind a count badge or corner letter over a cameo
 static const Color CAMEO_PLATE_COLOR = GameMakeColor( 0, 0, 0, 160 );
 
 void W3DGadgetPushButtonFreeDisplayStrings( void )
 {
+#ifdef RTS_ZEROHOUR
+	if (s_autoExitString && TheDisplayStringManager)
+	{
+		TheDisplayStringManager->freeDisplayString(s_autoExitString);
+	}
+	s_autoExitString = nullptr;
+#endif
 	if( s_countdownString != nullptr && TheDisplayStringManager != nullptr )
 		TheDisplayStringManager->freeDisplayString( s_countdownString );
 	s_countdownString = nullptr;
 	s_countdownLastSeconds = -1;
 	s_countdownLastMode = -1;
+	s_countdownPointSize = -1;
 
 	for( Int i = 0; i < 256; ++i )
 	{
@@ -110,6 +127,68 @@ void W3DGadgetPushButtonFreeDisplayStrings( void )
 		s_letterStrings[ i ] = nullptr;
 	}
 }
+
+#ifdef RTS_ZEROHOUR
+static void drawTunnelAutoExit(GameWindow *window)
+{
+	if (!TheControlBar || !TheControlBar->isTunnelAutoExitButtonActive(window) || !TheDisplayStringManager)
+	{
+		return;
+	}
+	Int x, y, w, h;
+	window->winGetScreenPosition(&x, &y);
+	window->winGetSize(&w, &h);
+	const Int thickness = __max(2, h * 4 / 93);
+	const Int armX = __max(8, w * 24 / 116);
+	const Int armY = __max(6, h * 18 / 93);
+	const Color accent = GameMakeColor(206, 27, 27, 255);
+	TheDisplay->drawOpenRect(x, y, w, h, 1, 0xFF611212);
+	for (Int row = 0; row < 2; ++row)
+	{
+		for (Int col = 0; col < 2; ++col)
+		{
+			const Int cx = col ? x + w - armX : x;
+			const Int cy = row ? y + h - thickness : y;
+			const Int vx = col ? x + w - thickness : x;
+			const Int vy = row ? y + h - armY : y;
+			TheDisplay->drawFillRect(cx, cy, armX, thickness, accent);
+			TheDisplay->drawFillRect(vx, vy, thickness, armY, accent);
+		}
+	}
+	if (!s_autoExitString)
+	{
+		s_autoExitString = TheDisplayStringManager->newDisplayString();
+		s_autoExitString->setText(UnicodeString(L"AUTO"));
+	}
+	const Int fontSize = __max(7, __min(12, h * 8 / 93));
+	s_autoExitString->setFont(TheFontLibrary->getFont("Arial", fontSize, TRUE));
+	Int tw, th;
+	s_autoExitString->getSize(&tw, &th);
+	const Int pad = __max(3, h * 4 / 93);
+	const Int icon = __max(10, h * 14 / 93);
+	const Int bh = __max(icon, th) + pad * 2;
+	const Int bw = icon + tw + pad * 3;
+	const Int bx = x + w - bw - pad - thickness;
+	const Int by = y + h - bh - pad - thickness;
+	TheDisplay->drawFillRect(bx, by, bw, bh, 0xF0241111);
+	TheDisplay->drawOpenRect(bx, by, bw, bh, 1, accent);
+	const Int ix = bx + pad;
+	const Int iy = by + (bh - icon) / 2;
+	const Int t = __max(1, thickness / 2);
+	const Int top = iy + icon / 4;
+	const Int bottom = iy + icon * 3 / 4;
+	const Int arrow = __max(3, icon / 4);
+	TheDisplay->drawLine(ix, top, ix + icon, top, t, accent);
+	TheDisplay->drawLine(ix + icon, top, ix + icon - arrow, top - arrow, t, accent);
+	TheDisplay->drawLine(ix + icon, top, ix + icon - arrow, top + arrow, t, accent);
+	TheDisplay->drawLine(ix, top, ix, iy + icon / 2, t, accent);
+	TheDisplay->drawLine(ix, bottom, ix + icon, bottom, t, accent);
+	TheDisplay->drawLine(ix, bottom, ix + arrow, bottom - arrow, t, accent);
+	TheDisplay->drawLine(ix, bottom, ix + arrow, bottom + arrow, t, accent);
+	TheDisplay->drawLine(ix + icon, bottom, ix + icon, iy + icon / 2, t, accent);
+	s_autoExitString->draw(ix + icon + pad, by + (bh - th) / 2, 0xFFFFDADA, 0xFF000000);
+}
+#endif
 
 // drawTextPlate ==============================================================
 /** A translucent plate one pixel larger than the text it sits behind. */
@@ -127,7 +206,7 @@ static void drawTextPlate( Int textX, Int textY, Int width, Int height, Color co
 //=============================================================================
 static void drawButtonCountdown( GameWindow *window, Int seconds )
 {
-	if( seconds < 0 )
+	if (seconds < 0 && seconds != BUTTON_COUNTDOWN_WAITING)
 		return;
 
 	if( !TheGlobalData || TheGlobalData->m_buildTimerDisplayMode == BuildTimerDisplayMode_None )
@@ -136,16 +215,42 @@ static void drawButtonCountdown( GameWindow *window, Int seconds )
 	if( TheDisplayStringManager == nullptr )
 		return;
 
+	ICoord2D origin, size;
+	window->winGetScreenPosition( &origin.x, &origin.y );
+	window->winGetSize( &size.x, &size.y );
+	Bool centered = FALSE;
+#ifdef RTS_ZEROHOUR
+	centered = TheGlobalData->m_smartAttackMove;
+#endif
+	Int pointSize = centered ? size.y / 4 : 10;
+	if (pointSize < 10)
+	{
+		pointSize = 10;
+	}
+	if (pointSize > 24)
+	{
+		pointSize = 24;
+	}
+	if (TheGlobalLanguageData)
+	{
+		pointSize = TheGlobalLanguageData->adjustFontSize(pointSize);
+	}
+	if (centered)
+	{
+		pointSize = __max(1, pointSize / 2);
+	}
 	if( s_countdownString == nullptr )
 	{
 		s_countdownString = TheDisplayStringManager->newDisplayString();
 		if( s_countdownString == nullptr )
+		{
 			return;
-
-		Int pointSize = 10;
-		if( TheGlobalLanguageData )
-			pointSize = TheGlobalLanguageData->adjustFontSize( pointSize );
+		}
+	}
+	if (s_countdownPointSize != pointSize)
+	{
 		s_countdownString->setFont( TheFontLibrary->getFont( AsciiString( "Arial" ), pointSize, TRUE ) );
+		s_countdownPointSize = pointSize;
 	}
 
 	// only rebuild the sentence when the displayed value actually changes, which at one
@@ -153,7 +258,11 @@ static void drawButtonCountdown( GameWindow *window, Int seconds )
 	if( s_countdownLastSeconds != seconds || s_countdownLastMode != TheGlobalData->m_buildTimerDisplayMode )
 	{
 		UnicodeString text;
-		if( TheGlobalData->m_buildTimerDisplayMode == BuildTimerDisplayMode_Auto && seconds >= 60 )
+		if (seconds == BUTTON_COUNTDOWN_WAITING)
+		{
+			text = UnicodeString(L"...");
+		}
+		else if( TheGlobalData->m_buildTimerDisplayMode == BuildTimerDisplayMode_Auto && seconds >= 60 )
 			text.format( L"%d:%2.2d", seconds / 60, seconds % 60 );
 		else
 			text.format( L"%d", seconds );
@@ -163,18 +272,16 @@ static void drawButtonCountdown( GameWindow *window, Int seconds )
 		s_countdownLastMode = TheGlobalData->m_buildTimerDisplayMode;
 	}
 
-	ICoord2D origin, size;
-	window->winGetScreenPosition( &origin.x, &origin.y );
-	window->winGetSize( &size.x, &size.y );
-
 	Int width, height;
 	s_countdownString->getSize( &width, &height );
 
-	// centered along the bottom, clear of the hotkey badge in the top left
 	const Int textX = origin.x + (size.x / 2) - (width / 2);
-	const Int textY = origin.y + size.y - height - 2;
+	const Int textY = centered ? origin.y + (size.y - height) / 2 : origin.y + size.y - height - 2;
 
-	drawTextPlate( textX, textY, width, height, GameMakeColor( 0, 0, 0, 128 ) );
+	if (!centered)
+	{
+		drawTextPlate( textX, textY, width, height, GameMakeColor( 0, 0, 0, 128 ) );
+	}
 
 	s_countdownString->draw( textX, textY,
 		GameMakeColor( 255, 255, 255, 255 ), GameMakeColor( 0, 0, 0, 255 ) );
@@ -243,7 +350,7 @@ static void drawButtonAmmoBar( GameWindow *window, Int ammoInClip, Int clipSize 
 /** TheSuperHackers @feature One letter in the top left of a cameo, drawn for the hotkey overlay
 	* and for a caller's own corner letter. */
 //=============================================================================
-static void drawButtonCornerLetter( GameWindow *window, UnsignedByte index, GameFont *font, Bool plate, Color plateColor, Color textColor )
+static void drawButtonCornerLetter( GameWindow *window, UnsignedByte index, GameFont *font, Bool plate, Color plateColor, Color textColor, Bool compact = FALSE )
 {
 	if( TheDisplayStringManager == nullptr || font == nullptr )
 		return;
@@ -280,18 +387,33 @@ static void drawButtonCornerLetter( GameWindow *window, UnsignedByte index, Game
 	ICoord2D origin;
 	window->winGetScreenPosition( &origin.x, &origin.y );
 
-	// tuck it into the top left of the cameo, where no existing decoration lives
 	const Int inset = 2;
-	const Int textX = origin.x + inset;
-	const Int textY = origin.y + inset;
+	Int textX = origin.x + inset;
+	Int textY = origin.y + inset;
 
-	// Optional plate behind the letter, so it stays readable over busy cameo art.
-	if( plate )
+	if (plate)
 	{
 		Int width, height;
-		letterString->getSize( &width, &height );
+		letterString->getSize(&width, &height);
 
-		drawTextPlate( textX, textY, width, height, plateColor );
+		if (compact)
+		{
+			Int iconWidth, iconHeight;
+			window->winGetSize(&iconWidth, &iconHeight);
+			const Int padding = __max(2, iconHeight / 48);
+			const Int plateWidth = __max((iconHeight * 20 + 48) / 96, width + padding * 2);
+			const Int plateHeight = __max((iconHeight * 19 + 48) / 96, height + 2);
+			TheDisplay->drawFillRect(textX + 1, textY + 2, plateWidth, plateHeight, 0x90000000);
+			TheDisplay->drawFillRect(textX + 1, textY, plateWidth - 2, plateHeight, 0xFF63716A);
+			TheDisplay->drawFillRect(textX, textY + 1, plateWidth, plateHeight - 2, 0xFF63716A);
+			TheDisplay->drawFillRect(textX + 1, textY + 1, plateWidth - 2, plateHeight - 2, plateColor);
+			textX += (plateWidth - width) / 2;
+			textY += (plateHeight - height) / 2;
+		}
+		else
+		{
+			drawTextPlate(textX, textY, width, height, plateColor);
+		}
 	}
 
 	letterString->draw( textX, textY, textColor, GameMakeColor( 0, 0, 0, 255 ) );
@@ -329,10 +451,25 @@ static void drawButtonHotKeyOverlay( GameWindow *window )
 	if( corner == 0 )
 		return;
 
+#ifdef RTS_ZEROHOUR
+	if (TheGlobalData->m_smartAttackMove)
+	{
+		Int width, height;
+		window->winGetSize(&width, &height);
+		// Icon dimensions already include display scaling.
+		const Int pointSize = __max(6, __min(18, (height * 10 + 48) / 96));
+		GameFont *font = TheFontLibrary->getFont(AsciiString("Arial"), pointSize, TRUE);
+		drawButtonCornerLetter(window, (UnsignedByte)corner, font, TRUE, 0xFF202726, 0xFFF2F1E7, TRUE);
+		return;
+	}
+#endif
+
 	Int pointSize = 10;
-	if( TheGlobalLanguageData )
-		pointSize = TheGlobalLanguageData->adjustFontSize( pointSize );
-	GameFont *font = TheFontLibrary->getFont( AsciiString( "Arial" ), pointSize, TRUE );
+	if (TheGlobalLanguageData)
+	{
+		pointSize = TheGlobalLanguageData->adjustFontSize(pointSize);
+	}
+	GameFont *font = TheFontLibrary->getFont(AsciiString("Arial"), pointSize, TRUE);
 
 	drawButtonCornerLetter( window, (UnsignedByte)corner, font, TheGlobalData->m_keyboardOverlayBackdrop,
 		TheGlobalData->m_keyboardOverlayBackdropColor, TheGlobalData->m_keyboardOverlayColor );
@@ -386,10 +523,27 @@ static void drawButtonText( GameWindow *window, WinInstanceData *instData )
 	// where to draw
 	if( BitIsSet( window->winGetStatus(), WIN_STATUS_COUNT_BADGE ) )
 	{
-		// TheSuperHackers @feature A count over a cameo sits bottom right on a translucent plate
-		textPos.x = origin.x + size.x - width - 2;
-		textPos.y = origin.y + size.y - height - 1;
-		drawTextPlate( textPos.x, textPos.y, width, height, CAMEO_PLATE_COLOR );
+#ifdef RTS_ZEROHOUR
+		if (TheGlobalData->m_smartAttackMove)
+		{
+			const Int badgeFont = __max(6, __min(TheDisplay->getHeight() / 90, size.y / 6));
+			text->setFont(TheFontLibrary->getFont("Arial", badgeFont, TRUE));
+			text->getSize(&width, &height);
+			const Int pw = width + 4, ph = height + 2;
+			const Int px = origin.x + size.x - pw - 2, py = origin.y + size.y - ph - 2;
+			TheDisplay->drawFillRect(px + 1, py, pw - 2, ph, 0xFF63716A);
+			TheDisplay->drawFillRect(px, py + 1, pw, ph - 2, 0xFF63716A);
+			TheDisplay->drawFillRect(px + 1, py + 1, pw - 2, ph - 2, 0xFF202726);
+			textPos.x = px + 2;
+			textPos.y = py + 1;
+		}
+		else
+#endif
+		{
+			textPos.x = origin.x + size.x - width - 2;
+			textPos.y = origin.y + size.y - height - 1;
+			drawTextPlate(textPos.x, textPos.y, width, height, CAMEO_PLATE_COLOR);
+		}
 	}
 	else if( BitIsSet( window->winGetStatus(), WIN_STATUS_SHORTCUT_BUTTON ) )
 	{
@@ -523,13 +677,21 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 
 		if( pData->drawClock )
 		{
+#ifdef RTS_ZEROHOUR
+			if (TheGlobalData && TheGlobalData->m_smartAttackMove)
+			{
+				static_cast<W3DDisplay *>(TheDisplay)->drawSmoothRectClock(origin.x, origin.y, size.x, size.y,
+					pData->percentClock, pData->colorClock, pData->drawClock == INVERSE_CLOCK);
+			}
+			else
+#endif
 			if( pData->drawClock == NORMAL_CLOCK )
 			{
-				TheDisplay->drawRectClock(origin.x, origin.y, size.x, size.y, pData->percentClock,pData->colorClock);
+				TheDisplay->drawRectClock(origin.x, origin.y, size.x, size.y, (Int)pData->percentClock,pData->colorClock);
 			}
 			else if( pData->drawClock == INVERSE_CLOCK )
 			{
-				TheDisplay->drawRemainingRectClock( origin.x, origin.y, size.x, size.y, pData->percentClock,pData->colorClock );
+				TheDisplay->drawRemainingRectClock( origin.x, origin.y, size.x, size.y, (Int)pData->percentClock,pData->colorClock );
 			}
 			pData->drawClock = NO_CLOCK;
 			window->winSetUserData(pData);
@@ -537,7 +699,7 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 
 		// TheSuperHackers @feature Countdown text, after the clock so the darkening does not
 		// swallow the digits. One shot, like the clock above.
-		if( pData->countdownSeconds >= 0 )
+		if( (pData->countdownSeconds >= 0 || pData->countdownSeconds == BUTTON_COUNTDOWN_WAITING) )
 		{
 			drawButtonCountdown( window, pData->countdownSeconds );
 			pData->countdownSeconds = -1;
@@ -558,11 +720,15 @@ void W3DGadgetPushButtonDraw( GameWindow *window, WinInstanceData *instData )
 			window->winSetUserData(pData);
 		}
 
+
 		if( pData->drawBorder && pData->colorBorder != GAME_COLOR_UNDEFINED )
 		{
 			TheDisplay->drawOpenRect(origin.x -1, origin.y - 1, size.x + 2, size.y + 2,1 , pData->colorBorder);
 		}
 	}
+#ifdef RTS_ZEROHOUR
+	drawTunnelAutoExit(window);
+#endif
 
 }
 
@@ -715,13 +881,21 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 		if( pData->drawClock )
 		{
+#ifdef RTS_ZEROHOUR
+			if (TheGlobalData && TheGlobalData->m_smartAttackMove)
+			{
+				static_cast<W3DDisplay *>(TheDisplay)->drawSmoothRectClock(start.x, start.y, size.x, size.y,
+					pData->percentClock, pData->colorClock, pData->drawClock == INVERSE_CLOCK);
+			}
+			else
+#endif
 			if( pData->drawClock == NORMAL_CLOCK )
 			{
-				TheDisplay->drawRectClock(start.x, start.y, size.x, size.y, pData->percentClock,pData->colorClock);
+				TheDisplay->drawRectClock(start.x, start.y, size.x, size.y, (Int)pData->percentClock,pData->colorClock);
 			}
 			else if( pData->drawClock == INVERSE_CLOCK )
 			{
-				TheDisplay->drawRemainingRectClock( start.x, start.y, size.x, size.y, pData->percentClock,pData->colorClock );
+				TheDisplay->drawRemainingRectClock( start.x, start.y, size.x, size.y, (Int)pData->percentClock,pData->colorClock );
 			}
 			pData->drawClock = NO_CLOCK;
 			window->winSetUserData(pData);
@@ -729,7 +903,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 		// TheSuperHackers @feature Countdown text, after the clock so the darkening does not
 		// swallow the digits. One shot, like the clock above.
-		if( pData->countdownSeconds >= 0 )
+		if( (pData->countdownSeconds >= 0 || pData->countdownSeconds == BUTTON_COUNTDOWN_WAITING) )
 		{
 			drawButtonCountdown( window, pData->countdownSeconds );
 			pData->countdownSeconds = -1;
@@ -750,6 +924,7 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 			window->winSetUserData(pData);
 		}
 
+
 		if( pData->drawBorder && pData->colorBorder != GAME_COLOR_UNDEFINED )
 		{
 
@@ -760,6 +935,16 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 
 	//Now render overlays that pertain to the correct state.
 
+#ifdef RTS_ZEROHOUR
+	if (TheGlobalData->m_smartAttackMove &&
+		(BitIsSet(window->winGetStatus(), WIN_STATUS_USE_OVERLAY_STATES) ||
+		 BitIsSet(window->winGetStatus(), WIN_STATUS_FLASHING)))
+	{
+		drawCameoSelectionOutline(window);
+	}
+	else
+#endif
+	{
 	if( BitIsSet( window->winGetStatus(), WIN_STATUS_FLASHING ) )
 	{
 		//Handle cameo flashing (let the flashing stack with overlay states)
@@ -798,17 +983,34 @@ void W3DGadgetPushButtonImageDrawOne( GameWindow *window,
 		}
 	}
 
+	}
+
 	// TheSuperHackers @feature Draw the corner letter last, so it stays readable on top of the
 	// hilite and pushed overlays. A caller's own letter takes the corner over the hotkey and
 	// draws in the button's font, so it scales with the badge text.
 	if( pData && pData->cornerLetter != 0 )
 	{
-		drawButtonCornerLetter( window, (UnsignedByte)pData->cornerLetter, window->winGetFont(), TRUE, CAMEO_PLATE_COLOR, GameMakeColor( 255, 255, 255, 255 ) );
+		#ifdef RTS_ZEROHOUR
+		if (TheGlobalData->m_smartAttackMove)
+		{
+			Int w, h;
+			window->winGetSize(&w, &h);
+			GameFont *font = TheFontLibrary->getFont("Arial", __max(7, __min(12, h / 6)), TRUE);
+			drawButtonCornerLetter(window, (UnsignedByte)pData->cornerLetter, font, TRUE, 0xFF202726, 0xFFF2F1E7, TRUE);
+		}
+		else
+#endif
+		{
+			drawButtonCornerLetter(window, (UnsignedByte)pData->cornerLetter, window->winGetFont(), TRUE, CAMEO_PLATE_COLOR, GameMakeColor(255, 255, 255, 255));
+		}
 	}
 	else
 	{
 		drawButtonHotKeyOverlay( window );
 	}
+#ifdef RTS_ZEROHOUR
+	drawTunnelAutoExit(window);
+#endif
 }
 
 
@@ -1009,13 +1211,21 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 
 		if( pData->drawClock )
 		{
+#ifdef RTS_ZEROHOUR
+			if (TheGlobalData && TheGlobalData->m_smartAttackMove)
+			{
+				static_cast<W3DDisplay *>(TheDisplay)->drawSmoothRectClock(start.x, start.y, size.x, size.y,
+					pData->percentClock, pData->colorClock, pData->drawClock == INVERSE_CLOCK);
+			}
+			else
+#endif
 			if( pData->drawClock == NORMAL_CLOCK )
 			{
-				TheDisplay->drawRectClock(start.x, start.y, size.x, size.y, pData->percentClock,pData->colorClock);
+				TheDisplay->drawRectClock(start.x, start.y, size.x, size.y, (Int)pData->percentClock,pData->colorClock);
 			}
 			else if( pData->drawClock == INVERSE_CLOCK )
 			{
-				TheDisplay->drawRemainingRectClock( start.x, start.y, size.x, size.y, pData->percentClock,pData->colorClock );
+				TheDisplay->drawRemainingRectClock( start.x, start.y, size.x, size.y, (Int)pData->percentClock,pData->colorClock );
 			}
 			pData->drawClock = NO_CLOCK;
 			window->winSetUserData(pData);
@@ -1023,7 +1233,7 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 
 		// TheSuperHackers @feature Countdown text, after the clock so the darkening does not
 		// swallow the digits. One shot, like the clock above.
-		if( pData->countdownSeconds >= 0 )
+		if( (pData->countdownSeconds >= 0 || pData->countdownSeconds == BUTTON_COUNTDOWN_WAITING) )
 		{
 			drawButtonCountdown( window, pData->countdownSeconds );
 			pData->countdownSeconds = -1;
@@ -1044,9 +1254,13 @@ void W3DGadgetPushButtonImageDrawThree(GameWindow *window, WinInstanceData *inst
 			window->winSetUserData(pData);
 		}
 
+
 		if( pData->drawBorder && pData->colorBorder != GAME_COLOR_UNDEFINED )
 		{
 			TheDisplay->drawOpenRect(start.x - 1, start.y - 1, size.x + 2, size.y + 2, 1, pData->colorBorder);
 		}
 	}
+#ifdef RTS_ZEROHOUR
+	drawTunnelAutoExit(window);
+#endif
 }

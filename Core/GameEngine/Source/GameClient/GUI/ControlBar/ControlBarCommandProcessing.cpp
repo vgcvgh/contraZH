@@ -55,6 +55,9 @@
 #include "Common/OptionPreferences.h"
 #include "Common/Recorder.h"
 #include "GameClient/HotKey.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/SelectionXlat.h"
+#endif
 #include "GameClient/Mouse.h"
 #include "GameClient/View.h"
 #include "GameLogic/Module/SpecialPowerModule.h"
@@ -175,7 +178,7 @@ static Bool tryQuickCast( const CommandButton *commandButton )
 
 	// Hold to aim: on the key down pass we want the normal arming path, which already shows the
 	// targeting decal and lets the player move the cursor. The key up pass then fires.
-	if( HotKeyManager::isQuickCastAiming() )
+	if( !guard && HotKeyManager::isQuickCastAiming() )
 		return FALSE;
 
 	if( TheInGameUI == nullptr || TheMouse == nullptr || TheTacticalView == nullptr )
@@ -261,7 +264,7 @@ static Bool tryQuickCast( const CommandButton *commandButton )
 
 	// In indicator mode the decal has been visible the whole time the key was held, so let it
 	// linger briefly at the point it fired rather than vanishing the instant the key comes up.
-	if( TheGlobalData->m_castMode == CastMode_QuickCastWithIndicator )
+	if( !guard && TheGlobalData->m_castMode == CastMode_QuickCastWithIndicator )
 		TheInGameUI->triggerQuickCastHint( commandButton, mouseIO->pos );
 
 	return TRUE;
@@ -473,6 +476,12 @@ UnsignedInt ControlBar::calcBuildLimitLeft(Player *player, const ThingTemplate *
 	pr = std::make_pair(m_multiSelectQueueCache.begin(), m_multiSelectQueueCache.end());
 
 	UnsignedInt limitLeft = SHIFT_CLICK_BATCH_SIZE;
+#ifdef RTS_ZEROHOUR
+	if (thing->isKindOf(KINDOF_DOZER) && thing->isKindOf(KINDOF_HARVESTER) && thing->isKindOf(KINDOF_INFANTRY))
+	{
+		limitLeft = 6;
+	}
+#endif
 
 	if (thing->getMaxSimultaneousOfType())
 	{
@@ -651,6 +660,12 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 		obj->markSingleUseCommandUsed(); //Yeah, an object can only use one single use command...
 	}
 
+#ifdef RTS_ZEROHOUR
+	if (TheGlobalData->m_smartAttackMove && TheSelectionTranslator && commandButton->getCommandType() != GUI_COMMAND_ATTACK_MOVE)
+	{
+		TheSelectionTranslator->cancelHeldCommand();
+	}
+#endif
 	TheInGameUI->placeBuildAvailable( nullptr, nullptr );
 
 	//Play any available unit specific sound for button
@@ -662,6 +677,21 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 		TheAudio->addAudioEvent( &sound );
 	}
 
+#ifdef RTS_ZEROHOUR
+	if (TheGlobalData->m_smartAttackMove && commandButton->getCommandType() == GUI_COMMAND_ATTACK_MOVE)
+	{
+		TheMessageStream->appendMessage(GameMessage::MSG_META_TOGGLE_ATTACKMOVE);
+		return CBC_COMMAND_USED;
+	}
+#endif
+#ifdef RTS_ZEROHOUR
+	if (commandButton->getCommandType() == GUI_COMMAND_EVACUATE && TheKeyboard && TheKeyboard->isAlt() && hasSelectedTunnel())
+	{
+		TheInGameUI->setGUICommand(nullptr);
+		TheMessageStream->appendMessage(GameMessage::MSG_TOGGLE_TUNNEL_AUTO_POP);
+		return CBC_COMMAND_USED;
+	}
+#endif
 	if( BitIsSet( commandButton->getOptions(), COMMAND_OPTION_NEED_TARGET ) )
 	{
 		if (commandButton->getOptions() & USES_MINE_CLEARING_WEAPONSET)
@@ -683,6 +713,12 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 		// TheSuperHackers @feature Quick cast fires the command at the cursor instead of waiting for
 		// a second click. If it declines -- wrong mode, unsafe command, cursor not over the
 		// battlefield -- fall through and arm normally, so nothing is ever silently swallowed.
+#ifdef RTS_ZEROHOUR
+		if (tryCaptureHotKey(commandButton))
+		{
+			return CBC_COMMAND_USED;
+		}
+#endif
 		if( tryQuickCast( commandButton ) )
 			return CBC_COMMAND_USED;
 
@@ -875,7 +911,23 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			// TheSuperHackers @feature Shift queues a batch instead of a single unit.
 			Int unitsToQueue = 1;
 			if (TheKeyboard && TheKeyboard->isShift())
+			{
 				unitsToQueue = SHIFT_CLICK_BATCH_SIZE;
+#ifdef RTS_ZEROHOUR
+				if (whatToBuild->isKindOf(KINDOF_DOZER) && whatToBuild->isKindOf(KINDOF_HARVESTER) &&
+					whatToBuild->isKindOf(KINDOF_INFANTRY))
+				{
+					for (DrawableListCIt it = factories.begin(); it != factories.end(); ++it)
+					{
+						if ((*it)->getObject()->isKindOf(KINDOF_FS_SUPPLY_CENTER))
+						{
+							unitsToQueue = 6;
+							break;
+						}
+					}
+				}
+#endif
+			}
 
 			// every producer that can take the unit, so a batch can be spread across them
 			ObjectVector okFactories;
@@ -1092,6 +1144,9 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				msg->appendObjectIDArgument(curFactory->getID());
 			}
 
+#ifdef RTS_ZEROHOUR
+			previewProductionCancel(factories, curFactory, productionIDToCancel, typeToCancel, nullptr, cancelAll);
+#endif
 			break;
 
 		}
@@ -1386,6 +1441,10 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 				msg->appendObjectIDArgument(curFactory->getID());
 			}
 
+#ifdef RTS_ZEROHOUR
+			previewProductionCancel(factories, curFactory, PRODUCTIONID_INVALID, nullptr, upgradeT,
+				TheKeyboard && TheKeyboard->isShift());
+#endif
 			break;
 
 		}
