@@ -72,6 +72,11 @@ public:
 
 	virtual UpdateSleepTime update() override;							///< called once per frame
 
+	static HijackerUpdate *find(const Object *object);
+	void beginCapture(const Coord3D &center, Object *preferred = nullptr);
+	void cancelCapture();
+	Bool isCapturing() const { return m_captureActive; }
+	ObjectID getCaptureTarget() const { return m_captureTarget; }
 	void setTargetObject( const Object *object );
 	Object* getTargetObject() const;
 	void setUpdate(Bool u ) {m_update = u;}
@@ -79,6 +84,12 @@ public:
 
 private:
 
+	void updateCapture();
+	Bool targetReserved(const Object *target) const;
+	Bool m_captureActive;
+	ObjectID m_captureTarget, m_failedTarget;
+	Coord3D m_captureCenter, m_progressPosition;
+	UnsignedInt m_captureScanFrame, m_progressFrame, m_failedUntil;
 	ObjectID m_targetID;
 	Coord3D	 m_ejectPos;
 	Bool     m_update;

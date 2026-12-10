@@ -35,6 +35,10 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "Common/Player.h"
+#include "Common/ActionManager.h"
+#include "GameLogic/ObjectIter.h"
+#include <vector>
+#include <algorithm>
 #include "Common/ThingFactory.h"
 #include "Common/ThingTemplate.h"
 #include "Common/Xfer.h"
@@ -48,10 +52,167 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/ExperienceTracker.h"
 
+namespace
+{
+std::vector<HijackerUpdate *> captureAgents;
+}
+
+HijackerUpdate *HijackerUpdate::find(const Object *object)
+{
+	static NameKeyType key = NAMEKEY("HijackerUpdate");
+	return object ? static_cast<HijackerUpdate *>(object->findUpdateModule(key)) : nullptr;
+}
+
+void HijackerUpdate::cancelCapture()
+{
+	m_captureActive = FALSE;
+	m_captureTarget = INVALID_ID;
+}
+
+Bool HijackerUpdate::targetReserved(const Object *target) const
+{
+	for (size_t i = 0; i < captureAgents.size(); ++i)
+	{
+		const HijackerUpdate *other = captureAgents[i];
+		if (other != this && other->m_captureActive && !other->m_isInVehicle &&
+			other->m_captureTarget == target->getID() && !other->getObject()->isEffectivelyDead() &&
+			other->getObject()->getControllingPlayer() == getObject()->getControllingPlayer())
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+void HijackerUpdate::beginCapture(const Coord3D &center, Object *preferred)
+{
+	cancelCapture();
+	m_captureActive = TRUE;
+	m_captureCenter = center;
+	m_captureScanFrame = 0;
+	m_failedTarget = INVALID_ID;
+	m_failedUntil = 0;
+	if (preferred && !targetReserved(preferred) &&
+		TheActionManager->canHijackVehicle(getObject(), preferred, CMD_FROM_PLAYER))
+	{
+		m_captureTarget = preferred->getID();
+		m_progressFrame = TheGameLogic->getFrame();
+		m_progressPosition = *getObject()->getPosition();
+		getObject()->getAIUpdateInterface()->aiEnter(preferred, CMD_FROM_AI);
+	}
+	updateCapture();
+}
+
+void HijackerUpdate::updateCapture()
+{
+	if (!m_captureActive)
+	{
+		return;
+	}
+	Object *me = getObject();
+	AIUpdateInterface *ai = me->getAIUpdateInterface();
+	if (m_isInVehicle || me->isEffectivelyDead() || me->getContainedBy() || !ai)
+	{
+		cancelCapture();
+		return;
+	}
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (now < m_captureScanFrame)
+	{
+		return;
+	}
+	m_captureScanFrame = now + 5;
+	Object *target = TheGameLogic->findObjectByID(m_captureTarget);
+	if (target && (!TheActionManager->canHijackVehicle(me, target, CMD_FROM_PLAYER) || targetReserved(target)))
+	{
+		target = nullptr;
+	}
+	if (target)
+	{
+		const Real dx = me->getPosition()->x - m_progressPosition.x;
+		const Real dy = me->getPosition()->y - m_progressPosition.y;
+		if (dx * dx + dy * dy > 25.0f)
+		{
+			m_progressFrame = now;
+			m_progressPosition = *me->getPosition();
+		}
+		else if (now - m_progressFrame > 180)
+		{
+			m_failedTarget = target->getID();
+			m_failedUntil = now + 300;
+			target = nullptr;
+		}
+	}
+	if (target)
+	{
+		if (ai->isIdle())
+		{
+			ai->aiEnter(target, CMD_FROM_AI);
+		}
+		return;
+	}
+	const Bool lostTarget = m_captureTarget != INVALID_ID;
+	m_captureTarget = INVALID_ID;
+	PartitionFilterAlive alive;
+	PartitionFilterSameMapStatus sameMap(me);
+	PartitionFilterStealthedAndUndetected visible(me, FALSE);
+	PartitionFilter *filters[] = { &alive, &sameMap, &visible, nullptr };
+	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(&m_captureCenter, 180.0f,
+		FROM_CENTER_2D, filters, ITER_SORTED_NEAR_TO_FAR);
+	MemoryPoolObjectHolder hold(iter);
+	Real bestDistance = 1.0e30f;
+	Bool waitingForVehicle = FALSE;
+	for (Object *candidate = iter->first(); candidate; candidate = iter->next())
+	{
+		if ((candidate->getID() == m_failedTarget && now < m_failedUntil) ||
+			!TheActionManager->canHijackVehicle(me, candidate, CMD_FROM_PLAYER))
+		{
+			continue;
+		}
+		waitingForVehicle = TRUE;
+		if (targetReserved(candidate))
+		{
+			continue;
+		}
+		const Real dx = candidate->getPosition()->x - me->getPosition()->x;
+		const Real dy = candidate->getPosition()->y - me->getPosition()->y;
+		const Real distance = dx * dx + dy * dy;
+		if (distance < bestDistance || (distance == bestDistance && target && candidate->getID() < target->getID()))
+		{
+			target = candidate;
+			bestDistance = distance;
+		}
+	}
+	if (target)
+	{
+		m_captureTarget = target->getID();
+		m_progressFrame = now;
+		m_progressPosition = *me->getPosition();
+		ai->aiEnter(target, CMD_FROM_AI);
+	}
+	else
+	{
+		if (lostTarget)
+		{
+			ai->aiIdle(CMD_FROM_AI);
+		}
+		if (!waitingForVehicle && ai->isIdle())
+		{
+			cancelCapture();
+		}
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 HijackerUpdate::HijackerUpdate( Thing *thing, const ModuleData *moduleData ) : UpdateModule( thing, moduleData )
 {
+	m_captureActive = FALSE;
+	m_captureTarget = m_failedTarget = INVALID_ID;
+	m_captureScanFrame = m_progressFrame = m_failedUntil = 0;
+	m_captureCenter.zero();
+	m_progressPosition.zero();
+	captureAgents.push_back(this);
 	m_targetID = INVALID_ID;
 	setUpdate( FALSE );
 	setIsInVehicle( FALSE );
@@ -64,12 +225,14 @@ HijackerUpdate::HijackerUpdate( Thing *thing, const ModuleData *moduleData ) : U
 //-------------------------------------------------------------------------------------------------
 HijackerUpdate::~HijackerUpdate()
 {
+	captureAgents.erase(std::remove(captureAgents.begin(), captureAgents.end(), this), captureAgents.end());
 }
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
 UpdateSleepTime HijackerUpdate::update()
 {
+
 /// @todo srj use SLEEPY_UPDATE here
 
 	if ( ! m_update) // have not flagged for updating
@@ -221,7 +384,7 @@ void HijackerUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -242,6 +405,17 @@ void HijackerUpdate::xfer( Xfer *xfer )
 
 	// was target airborne
 	xfer->xferBool( &m_wasTargetAirborne );
+	if (version >= 2)
+	{
+		xfer->xferBool(&m_captureActive);
+		xfer->xferObjectID(&m_captureTarget);
+		xfer->xferObjectID(&m_failedTarget);
+		xfer->xferCoord3D(&m_captureCenter);
+		xfer->xferCoord3D(&m_progressPosition);
+		xfer->xferUnsignedInt(&m_captureScanFrame);
+		xfer->xferUnsignedInt(&m_progressFrame);
+		xfer->xferUnsignedInt(&m_failedUntil);
+	}
 
 }
 
