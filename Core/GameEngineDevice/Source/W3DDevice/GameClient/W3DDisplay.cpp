@@ -950,6 +950,9 @@ void W3DDisplay::init()
 
 		// create a 2D renderer helper
 		m_2DRender = NEW Render2DClass;
+#if RTS_ZEROHOUR
+		m_2DRender->Enable_Texture_Clamp(true);
+#endif
 		DEBUG_ASSERTCRASH( m_2DRender, ("Cannot create Render2DClass") );
 
 		WW3DErrorType renderDeviceError;
@@ -3255,6 +3258,213 @@ void W3DDisplay::drawImage( const Image *image, Int startX, Int startY,
 }
 
 //============================================================================
+#if defined(RTS_ZEROHOUR)
+namespace
+{
+Int clipClockPolygon(const Vector2 *input, Int count, Vector2 *output, const Vector2 &normal, Real offset, Bool positive)
+{
+	Int written = 0;
+	for (Int i = 0; i < count; ++i)
+	{
+		const Vector2 &a = input[i], &b = input[(i + 1) % count];
+		const Real da = a.X * normal.X + a.Y * normal.Y - offset;
+		const Real db = b.X * normal.X + b.Y * normal.Y - offset;
+		const Bool insideA = positive ? da >= 0.0f : da <= 0.0f;
+		const Bool insideB = positive ? db >= 0.0f : db <= 0.0f;
+		if (insideA)
+		{
+			output[written++] = a;
+		}
+		if (insideA != insideB)
+		{
+			const Real t = da / (da - db);
+			output[written++] = Vector2(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t);
+		}
+	}
+	return written;
+}
+
+void addClockPolygon(Render2DClass *render, const Vector2 *points, Int count, const Vector2 &origin,
+	const Vector2 &normal, Real feather, Color color)
+{
+	for (Int i = 1; i + 1 < count; ++i)
+	{
+		const Int indices[3] = { 0, i + 1, i };
+		Vector2 vertices[3];
+		Color colors[3];
+		for (Int k = 0; k < 3; ++k)
+		{
+			const Vector2 &p = points[indices[k]];
+			vertices[k] = Vector2(origin.X + p.X, origin.Y + p.Y);
+			const Real coverage = feather > 0.0f ? __max(0.0f, __min(1.0f, (p.X * normal.X + p.Y * normal.Y) / feather)) : 1.0f;
+			colors[k] = (color & 0x00FFFFFF) | ((UnsignedInt)((color >> 24) * coverage + 0.5f) << 24);
+		}
+		const Int offset = render->Get_Color_Array().Count();
+		render->Add_Tri(vertices[0], vertices[1], vertices[2], Vector2(0, 0), Vector2(0, 0), Vector2(0, 0), color);
+		for (Int k = 0; k < 3; ++k)
+		{
+			render->Get_Color_Array()[offset + k] = colors[k];
+		}
+	}
+}
+}
+
+void W3DDisplay::drawSmoothRectClock(Int startX, Int startY, Int width, Int height, Real percent, Color color, Bool inverse)
+{
+	if (width <= 0 || height <= 0 || !(percent >= 0.0f && percent <= 100.0f))
+	{
+		return;
+	}
+	if ((!inverse && percent == 0.0f) || (inverse && percent == 100.0f))
+	{
+		return;
+	}
+	setup2DRenderState(nullptr, DRAW_IMAGE_ALPHA, FALSE);
+	if ((!inverse && percent == 100.0f) || (inverse && percent == 0.0f))
+	{
+		m_2DRender->Add_Rect(RectClass(startX, startY, startX + width, startY + height), 0, 0, color);
+	}
+	else
+	{
+		const Real halfWidth = width * 0.5f, halfHeight = height * 0.5f;
+		const Vector2 origin(startX + halfWidth, startY + halfHeight);
+		const Real cut = percent * (2.0f * PI / 100.0f);
+		const Real start = inverse ? cut : 0.0f, end = inverse ? 2.0f * PI : cut;
+		const Real corner = (Real)atan2(halfWidth, halfHeight);
+		const Real corners[4] = { corner, PI - corner, PI + corner, 2.0f * PI - corner };
+		Real angles[6];
+		Int count = 0;
+		angles[count++] = start;
+		for (Int i = 0; i < 4; ++i)
+		{
+			if (corners[i] > start && corners[i] < end)
+			{
+				angles[count++] = corners[i];
+			}
+		}
+		angles[count++] = end;
+		const Vector2 direction((Real)sin(cut), -(Real)cos(cut));
+		const Vector2 normal = inverse ? Vector2(-direction.Y, direction.X) : Vector2(direction.Y, -direction.X);
+		const Real feather = __min(1.75f, __min(halfWidth, halfHeight) * 0.25f);
+		for (Int i = 0; i + 1 < count; ++i)
+		{
+			Vector2 triangle[3] = { Vector2(0, 0), Vector2(0, 0), Vector2(0, 0) };
+			for (Int k = 0; k < 2; ++k)
+			{
+				const Real dx = (Real)sin(angles[i + k]), dy = -(Real)cos(angles[i + k]);
+				const Real radius = __min(halfWidth / __max((Real)fabs(dx), 0.000001f), halfHeight / __max((Real)fabs(dy), 0.000001f));
+				triangle[k + 1] = Vector2(dx * radius, dy * radius);
+			}
+			Vector2 front[12], behind[12], positive[12], negative[12], band[12], solid[12];
+			const Int frontCount = clipClockPolygon(triangle, 3, front, direction, 0.0f, TRUE);
+			const Int behindCount = clipClockPolygon(triangle, 3, behind, direction, 0.0f, FALSE);
+			addClockPolygon(m_2DRender, behind, behindCount, origin, normal, 0.0f, color);
+			const Int positiveCount = clipClockPolygon(front, frontCount, positive, normal, 0.0f, TRUE);
+			const Int negativeCount = clipClockPolygon(front, frontCount, negative, normal, 0.0f, FALSE);
+			addClockPolygon(m_2DRender, negative, negativeCount, origin, normal, 0.0f, color);
+			const Int bandCount = clipClockPolygon(positive, positiveCount, band, normal, feather, FALSE);
+			const Int solidCount = clipClockPolygon(positive, positiveCount, solid, normal, feather, TRUE);
+			addClockPolygon(m_2DRender, band, bandCount, origin, normal, feather, color);
+			addClockPolygon(m_2DRender, solid, solidCount, origin, normal, 0.0f, color);
+		}
+	}
+	if (!m_isBatching)
+	{
+		m_2DRender->Render();
+	}
+}
+
+
+void W3DDisplay::drawImageCircle(const Image *image, Int centerX, Int centerY, Int radius, Color color)
+{
+	if (radius <= 0)
+	{
+		return;
+	}
+	TextureClass *tex = image ? (BitIsSet(image->getStatus(), IMAGE_STATUS_RAW_TEXTURE) ?
+		(TextureClass *)image->getRawTextureData() : getImageTexture(image)) : nullptr;
+	setup2DRenderState(tex, DRAW_IMAGE_ALPHA, FALSE);
+	Region2D plainUV;
+	plainUV.lo.x = plainUV.lo.y = 0.0f;
+	plainUV.hi.x = plainUV.hi.y = 1.0f;
+	const Region2D *uv = image ? image->getUV() : &plainUV;
+	const Bool rotated = image && BitIsSet(image->getStatus(), IMAGE_STATUS_ROTATED_90_CLOCKWISE);
+	const Real width = image ? __max(1, image->getImageWidth()) : 1;
+	const Real height = image ? __max(1, image->getImageHeight()) : 1;
+	const Real cropX = __min(1.0f, height / width), cropY = __min(1.0f, width / height);
+	const Vector2 center((Real)centerX, (Real)centerY);
+	const Vector2 uvCenter((uv->lo.x + uv->hi.x) * 0.5f, (uv->lo.y + uv->hi.y) * 0.5f);
+	const Real inner = radius - 0.65f, outer = radius + 0.65f;
+	const Color transparent = color & 0x00FFFFFF;
+	const Int segments = 96;
+	for (Int i = 0; i < segments; ++i)
+	{
+		Vector2 points[2][2], texCoords[2][2];
+		for (Int j = 0; j < 2; ++j)
+		{
+			const Real angle = (Real)(i + j) * 2.0f * PI / segments;
+			const Real dx = (Real)cos(angle), dy = (Real)sin(angle);
+			for (Int k = 0; k < 2; ++k)
+			{
+				const Real r = k ? outer : inner;
+				points[k][j] = Vector2(centerX + dx * r, centerY + dy * r);
+				const Real sample = __min(1.0f, r / radius);
+				const Real x = 0.5f + dx * 0.5f * cropX * sample, y = 0.5f + dy * 0.5f * cropY * sample;
+				texCoords[k][j] = rotated ? Vector2(uv->hi.x - y * (uv->hi.x - uv->lo.x), uv->lo.y + x * (uv->hi.y - uv->lo.y)) :
+					Vector2(uv->lo.x + x * (uv->hi.x - uv->lo.x), uv->lo.y + y * (uv->hi.y - uv->lo.y));
+			}
+		}
+		m_2DRender->Add_Tri(center, points[0][1], points[0][0], uvCenter, texCoords[0][1], texCoords[0][0], color);
+		Int offset = m_2DRender->Get_Color_Array().Count();
+		m_2DRender->Add_Tri(points[0][0], points[0][1], points[1][0], texCoords[0][0], texCoords[0][1], texCoords[1][0], color);
+		m_2DRender->Get_Color_Array()[offset + 2] = transparent;
+		offset = m_2DRender->Get_Color_Array().Count();
+		m_2DRender->Add_Tri(points[1][0], points[0][1], points[1][1], texCoords[1][0], texCoords[0][1], texCoords[1][1], transparent);
+		m_2DRender->Get_Color_Array()[offset + 1] = color;
+	}
+	if (!m_isBatching)
+	{
+		m_2DRender->Render();
+	}
+}
+
+void W3DDisplay::drawCircleArc(Int centerX, Int centerY, Real radius, Real fraction, Color color, Real width)
+{
+	if (radius <= 0.0f || fraction <= 0.0f || width <= 0.0f)
+	{
+		return;
+	}
+	setup2DRenderState(nullptr, DRAW_IMAGE_ALPHA, FALSE);
+	fraction = __min(1.0f, fraction);
+	const Real feather = __min(0.65f, width * 0.5f);
+	const Real radii[4] = { __max(0.0f, radius - width * 0.5f - feather),
+		__max(0.0f, radius - width * 0.5f + feather), radius + width * 0.5f - feather, radius + width * 0.5f + feather };
+	const Color colors[4] = { color & 0x00FFFFFF, color, color, color & 0x00FFFFFF };
+	const Int segments = 96;
+	for (Int i = 0; i < segments && (Real)i / segments < fraction; ++i)
+	{
+		const Real start = 1.0f - fraction;
+		const Real a = (start + (Real)i / segments) * 2.0f * PI - PI / 2.0f;
+		const Real b = (start + __min((Real)(i + 1) / segments, fraction)) * 2.0f * PI - PI / 2.0f;
+		Vector2 points[4][2];
+		for (Int k = 0; k < 4; ++k)
+		{
+			points[k][0] = Vector2(centerX + (Real)cos(a) * radii[k], centerY + (Real)sin(a) * radii[k]);
+			points[k][1] = Vector2(centerX + (Real)cos(b) * radii[k], centerY + (Real)sin(b) * radii[k]);
+		}
+		for (Int k = 0; k < 3; ++k)
+		{
+			m_2DRender->Add_Quad_HGradient(points[k][0], points[k][1], points[k + 1][0], points[k + 1][1],
+				RectClass(0, 0, 1, 1), colors[k], colors[k + 1]);
+		}
+	}
+	if (!m_isBatching)
+	{
+		m_2DRender->Render();
+	}
+}
+#endif
+
 // W3DDisplay::createVideoBuffer
 //============================================================================
 

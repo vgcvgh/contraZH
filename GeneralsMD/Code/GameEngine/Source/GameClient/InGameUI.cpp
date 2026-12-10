@@ -27,7 +27,8 @@
 // Author: Michael S. Booth, March 2001
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#include "PreRTS.h"
+#include "GameLogic/UnitStatus.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #define DEFINE_SHADOW_NAMES
 #define DEFINE_RADIUSCURSOR_NAMES
@@ -68,6 +69,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/Drawable.h"
+#include "GameClient/SelectionInfo.h"
 #include "GameClient/FXList.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetCheckBox.h"
@@ -79,8 +81,10 @@
 #include "GameClient/GameWindowID.h"
 #include "GameClient/GUICallbacks.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/ArmySelection.h"
 #include "GameClient/VideoPlayer.h"
 #include "GameClient/Mouse.h"
+#include "GameClient/OrderFeedback.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/View.h"
 #include "GameClient/TerrainVisual.h"
@@ -88,6 +92,7 @@
 #include "GameClient/WindowLayout.h"
 #include "GameClient/LookAtXlat.h"
 #include "GameClient/SelectionXlat.h"
+#include "GameClient/LocalCapture.h"
 #include "GameClient/Shadow.h"
 #include "GameClient/GlobalLanguage.h"
 
@@ -118,9 +123,8 @@
 // ------------------------------------------------------------------------------------------------
 static const RGBColor IllegalBuildColor = { 1.0, 0.0, 0.0 };
 
-// TheSuperHackers @feature Range ring under a structure being placed. Red marks illegal placement
-// and green marks selection, so the ring takes a third color.
-static const Color PlacementRangeCircleColor = GameMakeColor( 0, 192, 255, 255 );
+// Placement ranges share the informational ring color, separate from legality feedback.
+static const Color PlacementRangeCircleColor = OrderFeedback::RANGE_RGB | 0xD2000000;
 
 // ------------------------------------------------------------------------------------------------
 static UnicodeString formatMoneyValue(UnsignedInt amount)
@@ -180,7 +184,7 @@ static Bool kindOfUnitSelection( Drawable *test, void *userData )
 		if (!object)
 			return FALSE;
 
-		Bool isKindOfMatch = object->isKindOfMulti(data->m_mustbeSet, data->m_mustbeClear);
+		Bool isKindOfMatch = matchesArmySelection(object, data->m_mustbeSet, data->m_mustbeClear);
 
 		// only select objects if not already selected
 		if( object && isKindOfMatch
@@ -565,6 +569,24 @@ void InGameUI::setMouseCursor(Mouse::MouseCursor c)
 	if (!TheMouse)
 		return;
 
+	if ((c != Mouse::NONE && c != Mouse::SCROLL) && isGameplayOverlayVisible() &&
+		getSelectCount() > 0 && TheSelectionTranslator &&
+		TheSelectionTranslator->isHoldingGuardCommand())
+	{
+		c = Mouse::GUARD_LOCAL;
+	}
+	else if ((c != Mouse::NONE && c != Mouse::SCROLL) && isGameplayOverlayVisible() &&
+		getSelectCount() > 0 && TheSelectionTranslator &&
+		TheSelectionTranslator->isHoldingCaptureCommand())
+	{
+		c = Mouse::CAPTUREBUILDING;
+	}
+	else if ((c == Mouse::MOVETO || c == Mouse::SELECTING) && isGameplayOverlayVisible() &&
+		getSelectCount() > 0 && (isInAttackMoveToMode() ||
+		(TheSelectionTranslator && TheSelectionTranslator->isHoldingAttackCommand())))
+	{
+		c = Mouse::ATTACKMOVETO;
+	}
 	TheMouse->setCursor(c);
 
 	if (m_mouseMode == MOUSEMODE_GUI_COMMAND && c != Mouse::ARROW && c != Mouse::SCROLL)
@@ -1821,6 +1843,7 @@ InGameUI::InGameUI()
   m_inputEnabled = true;
 	m_isDragSelecting = false;
 	m_nextMoveHint = 0;
+	m_guardPreviewFade = 1.0f;
 	m_selectCount = 0;
 	m_frameSelectionChanged = 0;
   m_duringDoubleClickAttackMoveGuardHintTimer = 0;
@@ -1889,6 +1912,10 @@ InGameUI::InGameUI()
 		m_moveHint[ i ].pos.zero();
 		m_moveHint[ i ].sourceID = 0;
 		m_moveHint[ i ].frame = 0;
+		m_moveHint[ i ].attackMove = false;
+		m_moveHint[ i ].guard = false;
+		m_moveHint[ i ].capture = false;
+		m_moveHint[ i ].smartAttackMove = false;
 
 	}
 
@@ -2219,10 +2246,36 @@ void InGameUI::init()
 	* before the anchor is placed the cursor previews the anchor circle, afterwards the target circle.
 	* outType/outRadius default to the button's target cursor + "SpecialPower default size" (-1). */
 //-------------------------------------------------------------------------------------------------
+static Bool isGuardCommand(const CommandButton *command)
+{
+	return command && (command->getCommandType() == GUI_COMMAND_GUARD ||
+		command->getCommandType() == GUI_COMMAND_GUARD_WITHOUT_PURSUIT ||
+		command->getCommandType() == GUI_COMMAND_GUARD_FLYING_UNITS_ONLY);
+}
+
 void InGameUI::resolveSpecialPowerRadiusCursor( const CommandButton *command, RadiusCursorType &outType, Real &outRadius )
 {
-	outType = command->getRadiusCursorType();
+	outType = isGuardCommand(command) ? RADIUSCURSOR_GUARD_AREA : command->getRadiusCursorType();
 	outRadius = -1.0f;	// -1 => use the SpecialPower's RadiusCursorRadius
+	if (command->getCommandType() == GUI_COMMAND_ATTACK_MOVE)
+	{
+		outType = RADIUSCURSOR_NONE;
+		return;
+	}
+
+	if (outType == RADIUSCURSOR_NONE && (command->getOptions() & COMMAND_OPTION_NEED_TARGET))
+	{
+		const SpecialPowerTemplate *power = command->getSpecialPowerTemplate();
+		if (command->getCommandType() == GUI_COMMAND_FIRE_WEAPON)
+		{
+			outType = RADIUSCURSOR_ATTACK_DAMAGE_AREA;
+		}
+		else if (power && power->getRadiusCursorRadius() > 0.0f)
+		{
+			outType = (command->getOptions() & NEED_TARGET_ALLY_OBJECT) ?
+				RADIUSCURSOR_FRIENDLY_SPECIALPOWER : RADIUSCURSOR_OFFENSIVE_SPECIALPOWER;
+		}
+	}
 
 	// The moving cursor previews the DECAL size (not the constraint), matching the circle dropped at
 	// each pick. ANCHORED_AREA has an anchor phase with its own cursor + decal; everything else is a
@@ -2245,17 +2298,31 @@ void InGameUI::resolveSpecialPowerRadiusCursor( const CommandButton *command, Ra
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
+#ifdef RTS_GAME_MCP
+static Bool abilityRadiusPreview = FALSE;
+static Coord3D abilityRadiusPosition;
+void InGameUI::previewAbilityRadius(const CommandButton *command, const Coord3D &position, Bool confirm)
+{
+	setGUICommand(command);
+	abilityRadiusPreview = command != nullptr && !confirm;
+	abilityRadiusPosition = position;
+	if (confirm)
+	{
+		createAbilityHint(command, &position, nullptr);
+		setGUICommand(nullptr);
+	}
+}
+#endif
+
 void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTemplate* specPowTempl, WeaponSlotType weaponSlot, Real radiusOverride)
 {
-	if (cursorType == m_curRcType && radiusOverride == m_curRcRadiusOverride)
-		return;
-
-	m_curRadiusCursor.clear();
-	m_curRcType = RADIUSCURSOR_NONE;
-	m_curRcRadiusOverride = -1.0f;
-
 	if (cursorType == RADIUSCURSOR_NONE)
+	{
+		m_curRadiusCursor.clear();
+		m_curRcType = RADIUSCURSOR_NONE;
+		m_curRcRadiusOverride = -1.0f;
 		return;
+	}
 
 	Object* obj = nullptr;
 	if( m_pendingGUICommand && m_pendingGUICommand->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT )
@@ -2345,12 +2412,21 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 		radius = radiusOverride;
 
 	if (radius <= 0.0f)
+	{
+		setRadiusCursorNone();
 		return;
-
-	Coord3D pos = { 0, 0, 0 };	// will be updated right away
-	m_radiusCursors[cursorType].createRadiusDecal(pos, radius, controller, m_curRadiusCursor);
+	}
+	if (cursorType == m_curRcType && radius == m_curRcRadiusOverride && !m_curRadiusCursor.isEmpty())
+	{
+		return;
+	}
+	m_curRadiusCursor.clear();
+	Coord3D pos = { 0, 0, 0 };
+	m_radiusCursorPosition = pos;
+	m_radiusCursors[cursorType].createRadiusDecal(pos, radius, controller, m_curRadiusCursor,
+		cursorType == RADIUSCURSOR_GUARD_AREA);
 	m_curRcType = cursorType;
-	m_curRcRadiusOverride = radiusOverride;
+	m_curRcRadiusOverride = radius;
 
 	handleRadiusCursor();
 }
@@ -2367,17 +2443,17 @@ void InGameUI::handleRadiusCursor()
     if ( hasQueuedQuickCast() )
     {
       m_curRadiusCursor.setOpacity( 0.5f );
-      m_curRadiusCursor.setPosition( m_queuedCastWorldPos );
+      setRadiusCursorPosition( m_queuedCastWorldPos );
     }
     else if ( m_quickCastHintTimer > 0 )
     {
       m_curRadiusCursor.setOpacity( m_quickCastHintTimer * 0.1f );
-      m_curRadiusCursor.setPosition( m_quickCastHintPosition );
+      setRadiusCursorPosition( m_quickCastHintPosition );
     }
     else if ( TheGlobalData->m_doubleClickAttackMove && m_duringDoubleClickAttackMoveGuardHintTimer > 0 )
     {
       m_curRadiusCursor.setOpacity( m_duringDoubleClickAttackMoveGuardHintTimer * 0.1f );
-  		m_curRadiusCursor.setPosition( m_duringDoubleClickAttackMoveGuardHintStashedPosition );	//world space position of center of decal
+  		setRadiusCursorPosition( m_duringDoubleClickAttackMoveGuardHintStashedPosition );	//world space position of center of decal
 
     }
     else
@@ -2407,7 +2483,7 @@ void InGameUI::handleRadiusCursor()
 				// while picking constrained N-point targets, pin the radius cursor to the allowed area
 				if( m_pendingGUICommand )
 					clampToSpecialPowerTargetArea( m_pendingGUICommand, pos );
-				m_curRadiusCursor.setPosition(pos);	//world space position of center of decal
+				setRadiusCursorPosition(pos);	//world space position of center of decal
 				m_curRadiusCursor.update();
 			}
     }
@@ -2865,7 +2941,11 @@ void InGameUI::preDraw()
 	// handle any "icons" for the act of building things and placing them in the world
 	handleBuildPlacements();
 
-	// handle radius-cursors, if any
+	if (!updateGuardRadiusPreview() && m_curRcType == RADIUSCURSOR_GUARD_AREA &&
+		(!isGameplayOverlayVisible() || !getSelectCount() || m_duringDoubleClickAttackMoveGuardHintTimer <= 0))
+	{
+		setRadiusCursorNone();
+	}
 	handleRadiusCursor();
 
 	// draw the floating text first;
@@ -3220,6 +3300,8 @@ void InGameUI::unregisterWindowLayout( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void InGameUI::reset()
 {
+	m_clickClock = OrderFeedback::ClickClock();
+	clearAltInfoDecals();
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	destroyShaderDebugPanel();
 #endif
@@ -3295,6 +3377,10 @@ void InGameUI::reset()
 		m_moveHint[ i ].pos.zero();
 		m_moveHint[ i ].sourceID = 0;
 		m_moveHint[ i ].frame = 0;
+		m_moveHint[ i ].attackMove = false;
+		m_moveHint[ i ].guard = false;
+		m_moveHint[ i ].capture = false;
+		m_moveHint[ i ].smartAttackMove = false;
 
 	}
 
@@ -3349,6 +3435,17 @@ void InGameUI::freeMessageResources()
 
 void InGameUI::freeCustomUiResources()
 {
+	clearAltInfoDecals();
+	for (size_t i = 0; i < m_unitStatusStrings.size(); ++i)
+	{
+		TheDisplayStringManager->freeDisplayString(m_unitStatusStrings[i]);
+	}
+	m_unitStatusStrings.clear();
+	for (size_t i = 0; i < m_unitActivityStrings.size(); ++i)
+	{
+		TheDisplayStringManager->freeDisplayString(m_unitActivityStrings[i]);
+	}
+	m_unitActivityStrings.clear();
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
 	destroyShaderDebugPanel();
 #endif
@@ -3573,30 +3670,140 @@ void InGameUI::endAreaSelectHint( const GameMessage *msg )
 //-------------------------------------------------------------------------------------------------
 /** A move command has occurred, start graphical "hint". */
 //-------------------------------------------------------------------------------------------------
+void InGameUI::clearGroundClickHints()
+{
+    for (Int i = 0; i < MAX_MOVE_HINTS; ++i)
+    {
+        m_moveHint[i].frame = 0;
+    }
+}
+
+void InGameUI::createGuardHint(const GameMessage *msg)
+{
+	if (msg->getArgumentCount() == 0)
+	{
+		return;
+	}
+	Coord3D position;
+	if (msg->getType() == GameMessage::MSG_DO_GUARD_POSITION && msg->getArgumentDataType(0) == ARGUMENTDATATYPE_LOCATION)
+	{
+		position = msg->getArgument(0)->location;
+	}
+	else if (msg->getType() == GameMessage::MSG_DO_GUARD_OBJECT && msg->getArgumentDataType(0) == ARGUMENTDATATYPE_OBJECTID)
+	{
+		Object *target = TheGameLogic->findObjectByID(msg->getArgument(0)->objectID);
+		if (!target || !ThePlayerList || !ThePlayerList->getLocalPlayer() ||
+			target->getShroudedStatus(ThePlayerList->getLocalPlayer()->getPlayerIndex()) != OBJECTSHROUD_CLEAR)
+		{
+			return;
+		}
+		position = *target->getPosition();
+	}
+	else
+	{
+		return;
+	}
+	clearGroundClickHints();
+	MoveHintStruct &hint = m_moveHint[m_nextMoveHint];
+	hint.frame = TheGameClient->getFrame();
+	hint.pos = position;
+	hint.attackMove = hint.smartAttackMove = false;
+	hint.guard = true;
+	hint.capture = false;
+	m_clickClock.touch(m_nextMoveHint, hint.frame, timeGetTime());
+	m_nextMoveHint = (m_nextMoveHint + 1) % MAX_MOVE_HINTS;
+}
+
+void InGameUI::createCaptureHint(const GameMessage *msg)
+{
+	if (!msg || msg->getArgumentCount() < 2 || !isGameplayOverlayVisible() || !TheSpecialPowerStore)
+	{
+		return;
+	}
+	const SpecialPowerTemplate *power = TheSpecialPowerStore->findSpecialPowerTemplateByID(msg->getArgument(0)->integer);
+	if (!power || (power->getSpecialPowerType() != SPECIAL_INFANTRY_CAPTURE_BUILDING &&
+		power->getSpecialPowerType() != SPECIAL_BLACKLOTUS_CAPTURE_BUILDING))
+	{
+		return;
+	}
+	Object *target = TheGameLogic->findObjectByID(msg->getArgument(1)->objectID);
+	Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (!target || !player || target->isEffectivelyDead() ||
+		target->getShroudedStatus(player->getPlayerIndex()) != OBJECTSHROUD_CLEAR)
+	{
+		return;
+	}
+	Object *source = msg->getArgumentCount() > 3 ? TheGameLogic->findObjectByID(msg->getArgument(3)->objectID) : nullptr;
+	if (!source)
+	{
+		Drawable *selected = getFirstSelectedDrawable();
+		source = selected ? selected->getObject() : nullptr;
+	}
+	Drawable *targetDraw = target->getDrawable();
+	Player *capturingPlayer = source ? source->getControllingPlayer() : player;
+	if (targetDraw && capturingPlayer)
+	{
+		RGBColor color;
+		color.setFromInt(capturingPlayer->getPlayerColor());
+		targetDraw->saturateRGB(color, TheGlobalData->m_selectionFlashSaturationFactor);
+		targetDraw->flashAsSelected(&color);
+	}
+}
+
+void InGameUI::appendAttackMoveTarget(GameMessage *msg, const ICoord2D &pixel)
+{
+	Coord3D radarPosition;
+	if (!TheTacticalView || (TheRadar && TheRadar->screenPixelToWorld(&pixel, &radarPosition)))
+	{
+		return;
+	}
+	Drawable *draw = TheTacticalView->pickDrawable(&pixel, FALSE, (PickType)getPickTypesForContext(true));
+	Object *target = draw ? draw->getObject() : nullptr;
+	Player *player = ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr;
+	if (target && player && !target->isEffectivelyDead() && !target->isContained() &&
+		player->getRelationship(target->getTeam()) == ENEMIES &&
+		target->getShroudedStatus(player->getPlayerIndex()) == OBJECTSHROUD_CLEAR &&
+		(getCanSelectedObjectsAttack(ACTIONTYPE_ATTACK_OBJECT, target, SELECTION_ANY) == ATTACKRESULT_POSSIBLE ||
+		 getCanSelectedObjectsAttack(ACTIONTYPE_ATTACK_OBJECT, target, SELECTION_ANY) == ATTACKRESULT_POSSIBLE_AFTER_MOVING))
+	{
+		msg->appendObjectIDArgument(target->getID());
+	}
+}
+
 void InGameUI::createMoveHint( const GameMessage *msg )
 {
-	Int i;
-
-	// first, remove any existing move hint for this source if present
-	for( i = 0; i < MAX_MOVE_HINTS; i++ )
-		if( m_moveHint[ i ].sourceID == msg->getArgument( 0 )->objectID &&
-				m_moveHint[ i ].frame != 0 )
-			expireHint( MOVE_HINT, i );
-
+	const Bool attackMove = msg->getType() == GameMessage::MSG_DO_ATTACKMOVETO;
 
 	if( getSelectCount() == 1 )
 	{
 		Drawable *draw = getFirstSelectedDrawable();
 		Object *obj = draw ? draw->getObject() : nullptr;
-		if( obj && obj->isKindOf( KINDOF_IMMOBILE ) )
+		if( obj && obj->isKindOf( KINDOF_IMMOBILE ) && !attackMove )
 		{
 			//Don't allow move hints to be created if our selected object can't move!
 			return;
 		}
 	}
 
+	if (attackMove && TheMouse && TheTacticalView)
+	{
+		const ICoord2D pixel = TheMouse->getMouseStatus()->pos;
+		Coord3D radarPosition;
+		if (!TheRadar || !TheRadar->screenPixelToWorld(&pixel, &radarPosition))
+		{
+			Drawable *target = TheTacticalView->pickDrawable(&pixel, FALSE, (PickType)getPickTypesForContext(true));
+			highlightAttackBuilding(target, 12);
+		}
+	}
+
+	clearGroundClickHints();
 	m_moveHint[ m_nextMoveHint ].frame = TheGameClient->getFrame();
 	m_moveHint[ m_nextMoveHint ].pos = msg->getArgument( 0 )->location;
+	m_moveHint[ m_nextMoveHint ].attackMove = attackMove;
+	m_moveHint[ m_nextMoveHint ].guard = false;
+	m_moveHint[ m_nextMoveHint ].capture = false;
+	m_moveHint[ m_nextMoveHint ].smartAttackMove = attackMove && msg->getArgumentCount() > 1 &&
+		msg->getArgumentDataType(1) == ARGUMENTDATATYPE_BOOLEAN && msg->getArgument(1)->boolean;
 
 	m_nextMoveHint++;
 
@@ -3608,9 +3815,27 @@ void InGameUI::createMoveHint( const GameMessage *msg )
 //-------------------------------------------------------------------------------------------------
 /** An attack command has occurred, start graphical "hint". */
 //-------------------------------------------------------------------------------------------------
+void InGameUI::highlightAttackBuilding(Drawable *draw, UnsignedInt decayFrames)
+{
+	Object *object = draw ? draw->getObject() : nullptr;
+	Player *player = ThePlayerList->getLocalPlayer();
+	if (!object || !object->isKindOf(KINDOF_STRUCTURE) || object->isEffectivelyDead() ||
+		!player || player->getRelationship(object->getTeam()) != ENEMIES ||
+		object->getShroudedStatus(player->getPlayerIndex()) != OBJECTSHROUD_CLEAR ||
+		(getCanSelectedObjectsAttack(ACTIONTYPE_ATTACK_OBJECT, object, SELECTION_ANY) != ATTACKRESULT_POSSIBLE &&
+		 getCanSelectedObjectsAttack(ACTIONTYPE_ATTACK_OBJECT, object, SELECTION_ANY) != ATTACKRESULT_POSSIBLE_AFTER_MOVING))
+	{
+		return;
+	}
+	RGBColor red;
+	red.setFromInt(0x00FF2020);
+	draw->flashAsSelected(&red, decayFrames);
+}
+
 void InGameUI::createAttackHint( const GameMessage *msg )
 {
-
+	Object *target = TheGameLogic->findObjectByID(msg->getArgument(0)->objectID);
+	highlightAttackBuilding(target ? target->getDrawable() : nullptr, 12);
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -3968,7 +4193,8 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 //#endif
 
 
-	setRadiusCursorNone();
+	if (!updateGuardRadiusPreview())
+		setRadiusCursorNone();
 
   // TheSuperHackers @feature Hold the quick cast decal for a few frames after firing, then
   // let the normal cursor logic take back over.
@@ -4068,11 +4294,25 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 						break;
 					}
 					case GameMessage::MSG_DO_ATTACKMOVETO_HINT:
+					{
 						if( drawSelectable && obj->isLocallyControlled()  )
+						{
 							setMouseCursor( Mouse::SELECTING );
+						}
 						else
+						{
 							setMouseCursor( Mouse::ATTACKMOVETO );
+							const CommandButton *command = TheControlBar ? TheControlBar->findCommandButton( "Command_AttackMove" ) : nullptr;
+							if( command )
+							{
+								RadiusCursorType rcType;
+								Real rcRadius;
+								resolveSpecialPowerRadiusCursor( command, rcType, rcRadius );
+								setRadiusCursor( rcType, command->getSpecialPowerTemplate(), command->getWeaponSlot(), rcRadius );
+							}
+						}
 						break;
+					}
 					case GameMessage::MSG_DO_REVERSE_MOVETO_HINT:
 						// a mod without a ReverseMove cursor block keeps the plain move cursor
 						if( drawSelectable && obj->isLocallyControlled() )
@@ -4147,10 +4387,14 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 						setMouseCursor( Mouse::GENERIC_INVALID );
 						break;
 					case GameMessage::MSG_SET_RALLY_POINT_HINT:
-						if ( !drawSelectable )
-							setMouseCursor( Mouse::SET_RALLY_POINT );
+						if (rallyDestination)
+						{
+							setMouseCursor(Mouse::ENTER_FRIENDLY);
+						}
 						else
-							setMouseCursor( Mouse::SELECTING );
+						{
+							setMouseCursor(drawSelectable ? Mouse::SELECTING : Mouse::SET_RALLY_POINT);
+						}
 						break;
 					case GameMessage::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION_HINT:
 						setMouseCursor( Mouse::PARTICLE_UPLINK_CANNON );
@@ -4196,7 +4440,11 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 				// set the mouse cursor for commands that need a targeting or to normal with no command
 				if( m_pendingGUICommand )
 				{
-					if( m_pendingGUICommand->isContextCommand() ||
+					if (rallyDestination && m_pendingGUICommand->getCommandType() == GUI_COMMAND_SET_RALLY_POINT)
+					{
+						setMouseCursor(Mouse::ENTER_FRIENDLY);
+					}
+					else if( m_pendingGUICommand->isContextCommand() ||
 							m_pendingGUICommand->getCommandType() == GUI_COMMAND_SPECIAL_POWER ||
 							m_pendingGUICommand->getCommandType() == GUI_COMMAND_SPECIAL_POWER_FROM_SHORTCUT )
 					{
@@ -4221,15 +4469,8 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 								break;
 						}
 
-						Int index = TheMouse->getCursorIndex(cursorName);
-						if( index != Mouse::INVALID_MOUSE_CURSOR )
-						{
-							setMouseCursor( (Mouse::MouseCursor)index );
-						}
-						else
-						{
-							setMouseCursor( Mouse::CROSS );
-						}
+						setMouseCursor(getCommandTargetCursor(m_pendingGUICommand, cursorName,
+							t == GameMessage::MSG_VALID_GUICOMMAND_HINT));
 						{
 							RadiusCursorType rcType;
 							Real rcRadius;
@@ -4242,11 +4483,8 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 					}
 					else if( BitIsSet( m_pendingGUICommand->getOptions(), COMMAND_OPTION_NEED_TARGET ) )
 					{
-						Int index = TheMouse->getCursorIndex(m_pendingGUICommand->getCursorName());
-						if (index != Mouse::INVALID_MOUSE_CURSOR)
-							setMouseCursor( (Mouse::MouseCursor)index );
-						else
-							setMouseCursor( Mouse::CROSS );
+						setMouseCursor(getCommandTargetCursor(m_pendingGUICommand,
+							m_pendingGUICommand->getCursorName(), TRUE));
 						{
 							RadiusCursorType rcType;
 							Real rcRadius;
@@ -4361,6 +4599,16 @@ void InGameUI::setGUICommand( const CommandButton *command )
 	if (TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 		return;
 
+	if (command && command->getCommandType() != GUI_COMMAND_ATTACK_MOVE)
+	{
+		clearArmedMoveMode();
+	}
+
+	if (m_pendingGUICommand != command && LocalCapture::isCapture(m_pendingGUICommand) && TheSelectionTranslator)
+	{
+		TheSelectionTranslator->clearHeldTargetKey();
+	}
+
 	// Any change (or cancel) of the pending command drops a half-finished N-point selection.
 	// This is also the right-click cancel path (SelectionXlat calls setGUICommand(nullptr)).
 	clearPendingSpecialPowerLocations();
@@ -4404,11 +4652,9 @@ void InGameUI::setGUICommand( const CommandButton *command )
 	}
 
 	// set the mouse cursor for commands that need a targeting or to normal with no command
-	if( command && BitIsSet( command->getOptions(), COMMAND_OPTION_NEED_TARGET ) && !command->isContextCommand() )
+	if( command && BitIsSet( command->getOptions(), COMMAND_OPTION_NEED_TARGET ) )
 	{
-		setMouseCursor( Mouse::ARROW );// This occurs on the mouse-up of a panel button, so make an arrow
-		// the mouseoverhint code will take care of the cursor context, once the mouse leaves the panel
-		// but we will set the radius cursor here, so you can see it bleeding out from beneath the panel
+		setMouseCursor(getCommandTargetCursor(command, command->getCursorName(), TRUE));
 
 		RadiusCursorType rcType;
 		Real rcRadius;
@@ -4422,9 +4668,22 @@ void InGameUI::setGUICommand( const CommandButton *command )
 	{
 		if (TheMouse)
 		{
-			setMouseCursor( Mouse::ARROW );
+			Mouse::MouseCursor cursor = Mouse::ARROW;
+			if (isGameplayOverlayVisible() && TheSelectionTranslator)
+			{
+				if (TheSelectionTranslator->isHoldingGuardCommand())
+				{
+					cursor = Mouse::GUARD_LOCAL;
+				}
+				else if (TheSelectionTranslator->isHoldingCaptureCommand())
+				{
+					cursor = Mouse::CAPTUREBUILDING;
+				}
+			}
+			setMouseCursor(cursor);
 		}
-		setRadiusCursorNone();
+		if (!updateGuardRadiusPreview())
+			setRadiusCursorNone();
 	}
 
 	m_mouseModeCursor = TheMouse->getMouseCursor();
@@ -4634,43 +4893,15 @@ void InGameUI::destroySpecialPowerLocationDecals( void )
 //-------------------------------------------------------------------------------------------------
 // TheSuperHackers @feature Placement range ring.
 //-------------------------------------------------------------------------------------------------
-/** Widest reach of any weapon the template can ever field.
-	*
-	* Every weapon set counts, not just the default one, so an upgradeable defense shows the reach it
-	* ends up with rather than one the player has to measure again after the upgrade. Matches the
-	* outermost circle WorldBuilder draws for the same template. */
-//-------------------------------------------------------------------------------------------------
+/** Show ranges available to the building with the player's current upgrades. */
 Real InGameUI::getPlacementRangeCircleRadius( const ThingTemplate *build ) const
 {
 	Real widest = 0.0f;
-
-	if( build == nullptr )
+	std::vector<UnitRangeInfo> ranges;
+	collectTemplateRanges(build, ranges, nullptr, ThePlayerList ? ThePlayerList->getLocalPlayer() : nullptr);
+	for (size_t i = 0; i < ranges.size(); ++i)
 	{
-		return widest;
-	}
-
-	const WeaponTemplateSetVector& sets = build->getWeaponTemplateSets();
-	for( WeaponTemplateSetVector::const_iterator it = sets.begin(); it != sets.end(); ++it )
-	{
-		if( it->hasAnyWeapons() == false )
-		{
-			continue;
-		}
-
-		for( Int slot = 0; slot < WEAPONSLOT_COUNT; ++slot )
-		{
-			const WeaponTemplate *weapon = it->getNth( (WeaponSlotType)slot );
-			if( weapon == nullptr )
-			{
-				continue;
-			}
-
-			const Real range = weapon->getUnmodifiedAttackRange();
-			if( range > widest )
-			{
-				widest = range;
-			}
-		}
+		widest = __max(widest, ranges[i].radius);
 	}
 
 	return widest;
@@ -4692,7 +4923,7 @@ void InGameUI::updatePlacementRangeCircle( Drawable *icon )
 
 	Real radius = 0.0f;
 	if( TheGlobalData && TheGlobalData->m_defensesRangeCircle
-			&& m_pendingPlaceType && m_pendingPlaceType->canPossiblyHaveAnyWeapon() )
+			&& m_pendingPlaceType )
 	{
 		radius = getPlacementRangeCircleRadius( m_pendingPlaceType );
 	}
@@ -5461,6 +5692,17 @@ void InGameUI::postWindowDraw()
 		drawWindowNameOverlay();
 	}
 #endif
+
+	if (TheControlBar && isGameplayOverlayVisible())
+	{
+		TheControlBar->drawCameoStatusOverlays();
+	}
+	drawUnitStatusAndOrders();
+	if (TheControlBar)
+	{
+		TheControlBar->updateLocalPortraitTooltip();
+		TheControlBar->drawLocalTooltipAboveHUD();
+	}
 
 	Int hudOffsetX = 0;
 	Int hudOffsetY = 0;

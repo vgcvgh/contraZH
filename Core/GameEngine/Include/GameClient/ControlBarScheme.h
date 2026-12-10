@@ -269,6 +269,9 @@ public:
 	ControlBarScheme *findControlBarScheme( AsciiString name ); ///< attempt to find the control bar scheme by it's name
 	ControlBarScheme *newControlBarScheme( AsciiString name );	///< create a new control bar scheme and return it.
 
+#ifdef RTS_ZEROHOUR
+	const ControlBarScheme *getCurrentScheme() const { return m_currentScheme; }
+#endif
 	void preloadAssets( TimeOfDay timeOfDay );									///< preload the assets
 
 private:
