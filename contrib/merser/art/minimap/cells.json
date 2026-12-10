@@ -1,0 +1,362 @@
+[
+  {
+    "key": "SUScorpionAslt_L",
+    "cell": 0,
+    "maskCell": 1,
+    "source": "included"
+  },
+  {
+    "key": "SUQuadCannon_L",
+    "cell": 2,
+    "maskCell": 3,
+    "source": "included"
+  },
+  {
+    "key": "SUHeadquarters_L",
+    "cell": 4,
+    "maskCell": 5,
+    "source": "included"
+  },
+  {
+    "key": "SSTechOilDerrick_L",
+    "cell": 6,
+    "maskCell": 7,
+    "source": "included"
+  },
+  {
+    "key": "SUJermanKell1_L",
+    "cell": 8,
+    "maskCell": 9,
+    "source": "included"
+  },
+  {
+    "key": "SUAngryMob_L",
+    "cell": 10,
+    "maskCell": 11,
+    "source": "included"
+  },
+  {
+    "key": "SURocketBuggy_L",
+    "cell": 12,
+    "maskCell": 13,
+    "source": "included"
+  },
+  {
+    "key": "SUComBike_L",
+    "cell": 14,
+    "maskCell": 15,
+    "source": "included"
+  },
+  {
+    "key": "SUComBikeR_L",
+    "cell": 16,
+    "maskCell": 17,
+    "source": "included"
+  },
+  {
+    "key": "SUToxinTractor_L",
+    "cell": 18,
+    "maskCell": 19,
+    "source": "included"
+  },
+  {
+    "key": "SUMLRS_L",
+    "cell": 20,
+    "maskCell": 21,
+    "source": "included"
+  },
+  {
+    "key": "SUMarauder_L",
+    "cell": 22,
+    "maskCell": 23,
+    "source": "included"
+  },
+  {
+    "key": "SURadarVan_L",
+    "cell": 24,
+    "maskCell": 25,
+    "source": "included"
+  },
+  {
+    "key": "SUAsltBus_L",
+    "cell": 26,
+    "maskCell": 27,
+    "source": "included"
+  },
+  {
+    "key": "SUComBikeW_L",
+    "cell": 28,
+    "maskCell": 29,
+    "source": "included"
+  },
+  {
+    "key": "SUAladdin_L",
+    "cell": 30,
+    "maskCell": 31,
+    "source": "included"
+  },
+  {
+    "key": "SUDozer_L",
+    "cell": 32,
+    "maskCell": 33,
+    "source": "included"
+  },
+  {
+    "key": "SUBlackMarket_L",
+    "cell": 34,
+    "maskCell": 35,
+    "source": "included"
+  },
+  {
+    "key": "SUTemple_L",
+    "cell": 36,
+    "maskCell": 37,
+    "source": "included"
+  },
+  {
+    "key": "SSTechCave_L",
+    "cell": 38,
+    "maskCell": 39,
+    "source": "included"
+  },
+  {
+    "key": "SUPalace_L",
+    "cell": 40,
+    "maskCell": 41,
+    "source": "included"
+  },
+  {
+    "key": "SUBarracks_L",
+    "cell": 42,
+    "maskCell": 43,
+    "source": "included"
+  },
+  {
+    "key": "SUArmsDealer_L",
+    "cell": 44,
+    "maskCell": 45,
+    "source": "included"
+  },
+  {
+    "key": "SUPrisonAslt_L",
+    "cell": 46,
+    "maskCell": 47,
+    "source": "included"
+  },
+  {
+    "key": "SUPOWTruck_L",
+    "cell": 48,
+    "maskCell": 49,
+    "source": "included"
+  },
+  {
+    "key": "SUGLATechnical_L",
+    "cell": 50,
+    "maskCell": 51,
+    "source": "included"
+  },
+  {
+    "key": "SUDst_L",
+    "cell": 52,
+    "maskCell": 53,
+    "source": "included"
+  },
+  {
+    "key": "SUSilo_L",
+    "cell": 54,
+    "maskCell": 55,
+    "source": "included"
+  },
+  {
+    "key": "SUStingrSold_L",
+    "cell": 56,
+    "maskCell": 57,
+    "source": "included"
+  },
+  {
+    "key": "SUComBikeSt_L",
+    "cell": 58,
+    "maskCell": 59,
+    "source": "included"
+  },
+  {
+    "key": "SUGLAArtil_L",
+    "cell": 60,
+    "maskCell": 61,
+    "source": "included"
+  },
+  {
+    "key": "SUBTR50Rig_L",
+    "cell": 62,
+    "maskCell": 63,
+    "source": "included"
+  },
+  {
+    "key": "SSCivDefenseSite_L",
+    "cell": 64,
+    "maskCell": 65,
+    "source": "included"
+  },
+  {
+    "key": "SUHijacker_L",
+    "cell": 66,
+    "maskCell": 67,
+    "source": "included"
+  },
+  {
+    "key": "SUComBikeH_L",
+    "cell": 68,
+    "maskCell": 69,
+    "source": "included"
+  },
+  {
+    "key": "SUScourge_L",
+    "cell": 70,
+    "maskCell": 71,
+    "source": "included"
+  },
+  {
+    "key": "SUObstacle_L",
+    "cell": 72,
+    "maskCell": 73,
+    "source": "included"
+  },
+  {
+    "key": "SURigLauncher_L",
+    "cell": 74,
+    "maskCell": 75,
+    "source": "included"
+  },
+  {
+    "key": "SUDSQuad_L",
+    "cell": 76,
+    "maskCell": 77,
+    "source": "included"
+  },
+  {
+    "key": "SUDSAntiTank_L",
+    "cell": 78,
+    "maskCell": 79,
+    "source": "included"
+  },
+  {
+    "key": "SUDSArtillery_L",
+    "cell": 80,
+    "maskCell": 81,
+    "source": "included"
+  },
+  {
+    "key": "SSATObstacle_L",
+    "cell": 82,
+    "maskCell": 83,
+    "source": "included"
+  },
+  {
+    "key": "SUScrapFactory_L",
+    "cell": 84,
+    "maskCell": 85,
+    "source": "included"
+  },
+  {
+    "key": "SUBTR50Eng_L",
+    "cell": 86,
+    "maskCell": 87,
+    "source": "included"
+  },
+  {
+    "key": "SUTerrorist_L",
+    "cell": 88,
+    "maskCell": 89,
+    "source": "supply the existing Contra portrait named by the key"
+  },
+  {
+    "key": "SUComBikeT_L",
+    "cell": 90,
+    "maskCell": 91,
+    "source": "supply the existing Contra portrait named by the key"
+  },
+  {
+    "key": "SUHole_L",
+    "cell": 92,
+    "maskCell": 93,
+    "source": "supply the existing Contra portrait named by the key"
+  },
+  {
+    "key": "SUBossDozer_L",
+    "cell": 94,
+    "maskCell": 95,
+    "source": "included"
+  },
+  {
+    "key": "SUStinger_L",
+    "cell": 96,
+    "maskCell": 97,
+    "source": "included"
+  },
+  {
+    "key": "SAArtillery_L",
+    "cell": 98,
+    "maskCell": 99,
+    "source": "included"
+  },
+  {
+    "key": "LandingPad_L",
+    "cell": 100,
+    "maskCell": 101,
+    "source": "included"
+  },
+  {
+    "key": "LandingPadChina_L",
+    "cell": 102,
+    "maskCell": 103,
+    "source": "included"
+  },
+  {
+    "key": "SADropZone_L",
+    "cell": 104,
+    "maskCell": 105,
+    "source": "included"
+  },
+  {
+    "key": "RepairBay_L",
+    "cell": 106,
+    "maskCell": 107,
+    "source": "included"
+  },
+  {
+    "key": "SSTechOilRefinery_L",
+    "cell": 108,
+    "maskCell": 109,
+    "source": "included"
+  },
+  {
+    "key": "SSTechHospital_L",
+    "cell": 110,
+    "maskCell": 111,
+    "source": "included"
+  },
+  {
+    "key": "SSAFAR_L",
+    "cell": 112,
+    "maskCell": 113,
+    "source": "included"
+  },
+  {
+    "key": "SSTechRadioStation_L",
+    "cell": 114,
+    "maskCell": 115,
+    "source": "included"
+  },
+  {
+    "key": "HeavyLandingPad_L",
+    "cell": 116,
+    "maskCell": 117,
+    "source": "included"
+  },
+  {
+    "key": "SUAlshain_L",
+    "cell": 118,
+    "maskCell": 119,
+    "source": "included"
+  }
+]
