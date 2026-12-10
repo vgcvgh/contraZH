@@ -7167,3 +7167,98 @@ Short Object::getRequiredBridgeHeight() const {
 		return std::clamp(static_cast<Short>(REAL_TO_INT_CEIL(geometryHeight / 10.0f)), static_cast<Short>(1), static_cast<Short>(15));
 	}
 }
+
+Bool Object::isScrapRallyDestination(const Object *target)
+{
+	return target && target->getTemplate()->getName() == AsciiString("Aslt_GLAScrapFactory");
+}
+
+Bool Object::isRallyDestination(const Object *source, const Object *target)
+{
+	if (!source || !target || source == target || target->isEffectivelyDead() || target->getContainedBy() ||
+		source->getRelationship(target) != ALLIES)
+	{
+		return FALSE;
+	}
+	if (isScrapRallyDestination(target))
+	{
+		return TRUE;
+	}
+	ContainModuleInterface *contain = target->getContain();
+	if (!contain || !contain->isDisplayedOnControlBar() || contain->getContainMax() <= 0 ||
+		contain->isSpecialOverlordStyleContainer() || contain->isSpecialZeroSlotContainer() || contain->isRiderChangeContain())
+	{
+		return FALSE;
+	}
+	// Production routes must have at least one compatible product; relay buildings keep their generic route.
+	const CommandSet *commands = TheControlBar ? TheControlBar->findCommandSet(source->getCommandSetString()) : nullptr;
+	const ModuleInfo &modules = target->getTemplate()->getBehaviorModuleInfo();
+	const OpenContainModuleData *rules = nullptr;
+	for (Int i = 0; i < modules.getCount() && !rules; ++i)
+	{
+		rules = dynamic_cast<const OpenContainModuleData *>(modules.getNthData(i));
+	}
+	Bool hasProducts = FALSE;
+	for (Int i = 0; commands && rules && i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *command = commands->getCommandButton(i);
+		const ThingTemplate *product = command && command->getCommandType() == GUI_COMMAND_UNIT_BUILD ? command->getThingTemplate() : nullptr;
+		if (!product)
+		{
+			continue;
+		}
+		hasProducts = TRUE;
+		if (contain->isTunnelContain() ? product->isKindOf(KINDOF_AIRCRAFT) :
+			(!product->isAnyKindOf(rules->m_allowInsideKindOf) || product->isAnyKindOf(rules->m_forbidInsideKindOf)))
+		{
+			continue;
+		}
+		Bool allowed = rules->m_allowInsideObjects.empty();
+		for (size_t j = 0; j < rules->m_allowInsideObjects.size(); ++j)
+		{
+			allowed = allowed || rules->m_allowInsideObjects[j].compareNoCase(product->getName()) == 0;
+		}
+		for (size_t j = 0; j < rules->m_forbidInsideObjects.size(); ++j)
+		{
+			if (rules->m_forbidInsideObjects[j].compareNoCase(product->getName()) == 0)
+			{
+				allowed = FALSE;
+			}
+		}
+		if (allowed)
+		{
+			return TRUE;
+		}
+	}
+	return !hasProducts;
+}
+
+void Object::clearRallyRoute()
+{
+	m_rallyTargetID = INVALID_ID;
+	if (getContain() && getContain()->getContainExitInterface())
+	{
+		getContain()->getContainExitInterface()->setRallyPoint(nullptr);
+	}
+	for (BehaviorModule **module = getBehaviorModules(); module && *module; ++module)
+	{
+		ExitInterface *exit = (*module)->getUpdateExitInterface();
+		if (exit)
+		{
+			exit->setRallyPoint(nullptr);
+		}
+	}
+}
+
+Bool Object::canGuardAir() const
+{
+	for (Int i = 0; i < WEAPONSLOT_COUNT; ++i)
+	{
+		const Weapon *weapon = getWeaponInWeaponSlot((WeaponSlotType)i);
+		if (weapon && (weapon->getTemplate()->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE))
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}

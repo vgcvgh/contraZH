@@ -4201,6 +4201,22 @@ void InGameUI::createCommandHint( const GameMessage *msg )
 		drawSelectable = false;
 	}
 
+	Bool rallyDestination = FALSE;
+	if (obj && !underWindow && (t == GameMessage::MSG_SET_RALLY_POINT_HINT ||
+		(m_pendingGUICommand && m_pendingGUICommand->getCommandType() == GUI_COMMAND_SET_RALLY_POINT)))
+	{
+		const DrawableList *selected = getAllSelectedDrawables();
+		for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+		{
+			Object *source = (*it)->getObject();
+			if (source && source->isLocallyControlled() && Object::isRallyDestination(source, obj))
+			{
+				rallyDestination = TRUE;
+				break;
+			}
+		}
+	}
+
 	// Note: These are only non-null if there is exactly one thing selected.
 	const Drawable *srcDraw = nullptr;
 	const Object *srcObj = nullptr;

@@ -333,28 +333,33 @@ static CommandStatus doSetRallyPointCommand( const CommandButton *command, const
 	if( command == nullptr || mouse == nullptr )
 		return COMMAND_COMPLETE;
 
-	//
-	// we can only set rally points for structures ... and we never multiple select structures
-	// so we must be sure there is only one thing selected (that thing we will set the point on)
-	//
-	DEBUG_ASSERTCRASH( TheInGameUI->getSelectCount() == 1,
-										 ("doSetRallyPointCommand: The selected count is not 1, we can only set a rally point on a *SINGLE* building\n") );
-	Drawable *draw = TheInGameUI->getFirstSelectedDrawable();
-	DEBUG_ASSERTCRASH( draw, ("doSetRallyPointCommand: No selected object") );
-
-	// sanity
-	if( draw == nullptr || draw->getObject() == nullptr )
-		return COMMAND_COMPLETE;
-
-	// convert mouse point to world coords
 	Coord3D world;
-	if( !TheTacticalView->screenToTerrain( mouse, &world ) )
+	if (!TheTacticalView->screenToTerrain(mouse, &world))
+	{
 		return COMMAND_COMPLETE;
-
-	// send the message to set the rally point
-	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_SET_RALLY_POINT );
-	msg->appendObjectIDArgument( draw->getObject()->getID() );
-	msg->appendLocationArgument( world );
+	}
+	Drawable *picked = TheTacticalView->pickDrawable(mouse, FALSE, (PickType)getPickTypesForContext(true));
+	Object *target = picked ? picked->getObject() : nullptr;
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableList::const_iterator it = selected->begin(); it != selected->end(); ++it)
+	{
+		Object *source = (*it)->getObject();
+		if (!source || !source->getObjectExitInterface())
+		{
+			continue;
+		}
+		GameMessage *msg = TheMessageStream->appendMessage(GameMessage::MSG_SET_RALLY_POINT);
+		msg->appendObjectIDArgument(source->getID());
+		msg->appendLocationArgument(world);
+#ifdef RTS_ZEROHOUR
+		msg->appendObjectIDArgument(Object::isRallyDestination(source, target) ? target->getID() : INVALID_ID);
+#endif
+	}
+#ifdef RTS_ZEROHOUR
+	TheControlBar->previewRallyPoint(&world, target);
+#else
+	TheControlBar->showRallyPoint(&world);
+#endif
 
 	return COMMAND_COMPLETE;
 

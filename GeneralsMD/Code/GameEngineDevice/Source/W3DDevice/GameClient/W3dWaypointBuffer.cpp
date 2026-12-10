@@ -58,6 +58,8 @@
 #include <WW3D2/texture.h>
 
 #include "Common/GameUtility.h"
+#include "Common/Player.h"
+#include "GameLogic/TerrainLogic.h"
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
 #include "Common/RandomValue.h"
@@ -68,6 +70,9 @@
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
+#include "GameClient/RallyPreviewNetwork.h"
+#include "GameClient/UnitStatusHUD.h"
+#include <set>
 
 #include "GameLogic/Object.h"
 
@@ -144,6 +149,53 @@ void W3DWaypointBuffer::setDefaultLineStyle()
 }
 
 
+static void setRallyPathStyle(SegmentedLineClass *line, TextureClass *texture)
+{
+    ShaderClass shader = ShaderClass::_PresetAdditiveShader;
+    shader.Set_Depth_Compare(ShaderClass::PASS_LEQUAL);
+    shader.Set_Depth_Mask(ShaderClass::DEPTH_WRITE_DISABLE);
+    line->Set_Shader(shader);
+    line->Set_Texture(texture);
+    line->Set_Width(1.5f);
+    line->Set_Texture_Mapping_Mode(SegLineRendererClass::TILED_TEXTURE_MAP);
+}
+
+static void drawRallyPath(SegmentedLineClass *line, RenderInfoClass &rinfo, const std::vector<Coord3D> &path)
+{
+	if (path.size() < 2)
+	{
+		return;
+	}
+	Vector3 points[MAX_DISPLAY_NODES + 1];
+	Int numPoints = 0;
+	const Int maxSegments = max(1, MAX_DISPLAY_NODES / ((Int)path.size() - 1));
+	for (size_t leg = 1; leg < path.size(); ++leg)
+	{
+		const Coord3D &start = path[leg - 1], &end = path[leg];
+		const Real dx = end.x - start.x, dy = end.y - start.y;
+		const Real length = sqrtf(dx * dx + dy * dy);
+		const Int segments = min(maxSegments, max(1, (Int)(length / 8.0f)));
+		for (Int i = leg == 1 ? 0 : 1; i <= segments; ++i)
+		{
+			const Real t = (Real)i / segments;
+			const Real x = i == segments ? end.x : start.x + dx * t;
+			const Real y = i == segments ? end.y : start.y + dy * t;
+			Coord3D sample = {x, y, start.z + (end.z - start.z) * t};
+   const PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(&sample);
+   points[numPoints++].Set(x, y, TheTerrainLogic->getLayerHeight(x, y, layer) + 0.8f);
+   if (numPoints == MAX_DISPLAY_NODES + 1)
+   {
+    line->Set_Points(numPoints, points);
+    line->Render(rinfo);
+    points[0] = points[numPoints - 1];
+    numPoints = 1;
+   }
+		}
+	}
+	line->Set_Points(numPoints, points);
+	line->Render(rinfo);
+}
+
 //=============================================================================
 // W3DWaypointBuffer::drawWaypoints
 //=============================================================================
@@ -156,12 +208,31 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
     return;
 
 
-  setDefaultLineStyle();
-
-
+    std::vector<QueuedRouteLine> queuedLines;
+    collectQueuedRouteLines(queuedLines);
+    if (!queuedLines.empty())
+    {
+        LightEnvironmentClass lightEnv;
+        lightEnv.Reset(Vector3(0, 0, 0), Vector3(1.0f, 1.0f, 1.0f));
+        lightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform());
+        RenderInfoClass localRinfo(rinfo.Camera);
+        localRinfo.light_environment = &lightEnv;
+        setRallyPathStyle(m_line, m_texture);
+        std::vector<Coord3D> path(2);
+        for (size_t i = 0; i < queuedLines.size(); ++i)
+        {
+            Real red, green, blue, alpha;
+            GameGetColorComponentsReal(queuedLines[i].color, &red, &green, &blue, &alpha);
+            m_line->Set_Color(Vector3(red, green, blue));
+            path[0] = queuedLines[i].from;
+            path[1] = queuedLines[i].to;
+            drawRallyPath(m_line, localRinfo, path);
+        }
+    }
+    setDefaultLineStyle();
 
 	// action lines for every order already draw the queued path, so this white copy is skipped
-	if( TheInGameUI->isInWaypointMode() && TheGlobalData->m_actionLineMode != ActionLineMode_All )
+	if( TheInGameUI->isInWaypointMode() && !TheGlobalData->m_smartAttackMove && TheGlobalData->m_actionLineMode != ActionLineMode_All )
 	{
 		//Create a default light environment with no lights and only full ambient.
 		//@todo: Fix later by copying default scene light environment from W3DScene.cpp.
@@ -224,6 +295,7 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 		localRinfo.light_environment=&lightEnv;
 		Vector3 points[ MAX_DISPLAY_NODES + 1 ]; //Lines have nodes + 1 points.
 
+        std::vector<RallyPreviewPath::Route> routes;
 		const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
 		Drawable *draw;
 		for( DrawableListCIt it = selected->begin(); it != selected->end(); ++it )
@@ -308,6 +380,7 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
                     {
 					            //Now render the lines in one pass!
 
+                      setDefaultLineStyle();
                       m_line->Set_Color( Vector3( 0.95f, 0.5f, 0.0f ) );
                       m_line->Set_Width( 3.0f );
 
@@ -331,205 +404,45 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 
 
 
-				ExitInterface *exitInterface = obj->getObjectExitInterface();
-				if( exitInterface )
-				{
-
-					Coord3D exitPoint;
-					if ( ! exitInterface->getExitPosition(exitPoint))
-						exitPoint = *obj->getPosition();
-
-					points[ numPoints ].Set( Vector3( exitPoint.x, exitPoint.y, exitPoint.z ) );
-					numPoints++;
-
-					Bool boxWrap = TRUE;
-					Coord3D naturalRallyPoint;
-					if (exitInterface->getNaturalRallyPoint(naturalRallyPoint, FALSE))//FALSE means "without the extra offset"
-					{
-						if( !naturalRallyPoint.equals( exitPoint ) )
-						{
-							points[ numPoints ].Set( Vector3( naturalRallyPoint.x, naturalRallyPoint.y, naturalRallyPoint.z ) );
-							numPoints++;
-						}
-						else
-						{
-							//Helipad rally point -- so don't use box wrapping.
-							boxWrap = FALSE;
-						}
-					}
-					else
-						continue; //next drawable
-
-					const Coord3D *rallyPoint = exitInterface->getRallyPoint();
-					if( rallyPoint )
-					{
-						if( boxWrap )
-						{
-
-							//test to se whether the rally point flanks the side of the natural rally point
-							//to do this we find the two corners of the geometry extents that are nearest the natural rally point
-							// these define the natural rally point edge
-							// an intermediate point should be inserted at the corner nearest the rally point
-							const GeometryInfo& geom = obj->getGeometryInfo();
-							const Coord3D *ctr = obj->getPosition();
-							Coord3D NRPDelta;
-							NRPDelta.x = naturalRallyPoint.x - exitPoint.x;
-							NRPDelta.y = naturalRallyPoint.y - exitPoint.y;
-							NRPDelta.z = 0.0f;
-
-
-							//This is a quick idiot test to se whether the rally line needs to wrap the box at all
-							Coord3D wayOutPoint = NRPDelta;
-							wayOutPoint.normalize();
-							wayOutPoint.scale( 99999.9f );
-							Real wayOutLength = wayOutPoint.length();
-							wayOutPoint.add(naturalRallyPoint);
-
-
-							//if the rallypoint is closer to the wayoutpoint than it is to the natural rally point then we definitely do not wrap
-							Coord3D rallyToWayOutDelta = wayOutPoint;
-							rallyToWayOutDelta.sub(*rallyPoint);
-							if ( (100.0f + rallyToWayOutDelta.length()) > wayOutLength)
-							{
-
-								//if we passed the above idiot test, now lets be sure by testing the dotproduct of the rp against the wayoutpoint
-								wayOutPoint.normalize();// a normal shooting straight out the door
-								//next comes the delta between the NRP and the RP
-								Coord3D NRPToRPDelta = naturalRallyPoint;
-								NRPToRPDelta.sub(*rallyPoint);
-								NRPToRPDelta.normalize();
-								Real dot = NRPToRPDelta.x * wayOutPoint.x + NRPToRPDelta.y * wayOutPoint.y;
-								if (dot > 0)
-								{
-
-									Real angle = obj->getOrientation();
-									Real c = (Real)cos(angle);
-									Real s = (Real)sin(angle);
-
-									Coord3D NRPToCtrDelta;
-									NRPToCtrDelta.x = naturalRallyPoint.x - ctr->x;
-									NRPToCtrDelta.y = naturalRallyPoint.y - ctr->y;
-									NRPToCtrDelta.x = 0.0f;
-
-									Real exc = geom.getMajorRadius() * c;
-									Real eyc = geom.getMinorRadius() * c;
-									Real exs = geom.getMajorRadius() * s;
-									Real eys = geom.getMinorRadius() * s;
-
-									Coord2D corners[ 4 ];
-
-									corners[0].x = ctr->x - exc - eys;
-									corners[0].y = ctr->y + eyc - exs;
-									corners[1].x = ctr->x + exc - eys;
-									corners[1].y = ctr->y + eyc + exs;
-									corners[2].x = ctr->x + exc + eys;
-									corners[2].y = ctr->y - eyc + exs;
-									corners[3].x = ctr->x - exc + eys;
-									corners[3].y = ctr->y - eyc - exs;
-
-									Coord2D *pNearElbow = nullptr;//find the closest corner to the rallyPoint same end as door
-									Coord2D *pFarElbow = nullptr; //find the closest corner to the rallypoint away from door
-									Coord2D *nearCandidate = nullptr;
-									Coord3D cornerToRPDelta, cornerToExitDelta;
-									cornerToRPDelta.z = 0.0f;
-									cornerToExitDelta.z = 0.0f;
-									Real elbowDistanceNear = 99999.9f;
-									Real elbowDistanceFar = 99999.9f;
-
-									for (UnsignedInt cornerIndex = 0; cornerIndex < 4; ++ cornerIndex)
-									{
-										nearCandidate = &corners[cornerIndex];//for quicker array access
-										cornerToExitDelta.x = exitPoint.x - nearCandidate->x;
-										cornerToExitDelta.y = exitPoint.y - nearCandidate->y;
-										cornerToExitDelta.normalize();
-
-										dot = cornerToExitDelta.x * wayOutPoint.x + cornerToExitDelta.y * wayOutPoint.y;
-										if ( dot < 0.0f )
-										{
-											cornerToRPDelta.x = rallyPoint->x - nearCandidate->x;
-											cornerToRPDelta.y = rallyPoint->y - nearCandidate->y;
-											if (cornerToRPDelta.length() < elbowDistanceNear)
-											{
-												elbowDistanceNear = cornerToRPDelta.length();
-												pNearElbow = nearCandidate;
-											}
-										}
-										else
-										{
-											cornerToRPDelta.x = rallyPoint->x - nearCandidate->x;
-											cornerToRPDelta.y = rallyPoint->y - nearCandidate->y;
-											if (cornerToRPDelta.length() < elbowDistanceFar)
-											{
-												elbowDistanceFar = cornerToRPDelta.length();
-												pFarElbow = nearCandidate;
-											}
-										}
-
-
-
-									}
-
-									if (pNearElbow)//did we find a nearest corner?
-									{
-										m_waypointNodeRobj->Set_Position(Vector3(pNearElbow->x,pNearElbow->y,ctr->z));
-										WW3D::Render(*m_waypointNodeRobj,localRinfo); //The little hockey puck
-										points[ numPoints ].Set( Vector3( pNearElbow->x, pNearElbow->y, ctr->z ) );
-										numPoints++;
-
-
-										//and for that matter did we find a far side corner?
-										if (pFarElbow)//did we find a nearest corner?
-										{
-											// but let's test the dot of the first elbow against the rally point to find out
-											//whethet the rally point wraps around this one, too
-											Coord3D firstElbowDelta;
-											firstElbowDelta.x = naturalRallyPoint.x - pNearElbow->x;
-											firstElbowDelta.y = naturalRallyPoint.y - pNearElbow->y;
-											firstElbowDelta.z = 0.0f;
-											firstElbowDelta.normalize();
-
-											Coord3D firstToRPDelta;
-											firstToRPDelta.x = pNearElbow->x - rallyPoint->x;
-											firstToRPDelta.y = pNearElbow->y - rallyPoint->y;
-											firstToRPDelta.z = 0.0f;
-											firstToRPDelta.normalize();
-
-											dot = firstToRPDelta.x * firstElbowDelta.x + firstToRPDelta.y * firstElbowDelta.y;
-											if (dot < 0)// we have a second elbow
-											{
-												m_waypointNodeRobj->Set_Position(Vector3(pFarElbow->x,pFarElbow->y,ctr->z));
-												WW3D::Render(*m_waypointNodeRobj,localRinfo); //The little hockey puck
-												points[ numPoints ].Set( Vector3( pFarElbow->x, pFarElbow->y, ctr->z ) );
-												numPoints++;
-											}
-										}
-
-									}
-
-								}
-
-							}
-						}
-
-						// Finally draw the line out to the RallyPoint
-						points[ numPoints ].Set( Vector3( rallyPoint->x, rallyPoint->y, rallyPoint->z ) );
-						numPoints++;
-
-					}
-					else
-						continue;
-
-					m_waypointNodeRobj->Set_Position(Vector3(naturalRallyPoint.x,naturalRallyPoint.y,naturalRallyPoint.z));
-					WW3D::Render(*m_waypointNodeRobj,localRinfo); //The little hockey puck
-
-
-					m_line->Set_Points( numPoints, points );
-					m_line->Render( localRinfo );
-
-				}
-
+                Coord3D rally;
+                Object *target = nullptr;
+                if (TheControlBar && TheControlBar->getDisplayedRallyPoint(obj, rally, target) && obj->getControllingPlayer())
+                {
+                    RallyPreviewPath::Route route(obj, target);
+                    RallyPreviewPath::build(obj, rally, target, route.points);
+                    if (route.points.size() > 1)
+                    {
+                        routes.push_back(route);
+                    }
+                }
 			}
 		}
+        const RallyPreviewPath::Network &network = RallyPreviewPath::network(routes);
+        setRallyPathStyle(m_line, m_texture);
+        for (size_t i = 0; i < network.strokes.size(); ++i)
+        {
+            const RallyPreviewPath::Route &stroke = network.strokes[i];
+            m_line->Set_Color(Vector3(1.0f, 1.0f, 1.0f));
+            drawRallyPath(m_line, localRinfo, stroke.points);
+
+        }
+        std::set<ObjectID> outlined;
+        for (size_t i = 0; i < routes.size(); ++i)
+        {
+            Object *target = routes[i].target;
+            if (target && (!TheGlobalData->m_smartAttackMove || !target->isKindOf(KINDOF_STRUCTURE)) &&
+                (!target->getDrawable() || !target->getDrawable()->isSelected()) && outlined.insert(target->getID()).second)
+            {
+                m_line->Set_Color(Vector3(1.0f, 1.0f, 1.0f));
+                std::vector<Coord3D> path;
+                for (Int corner = 0; corner < 4; ++corner)
+                {
+                    RallyPreviewPath::brackets(target, corner, path);
+                    drawRallyPath(m_line, localRinfo, path);
+                }
+            }
+        }
+
 
 	}
 }

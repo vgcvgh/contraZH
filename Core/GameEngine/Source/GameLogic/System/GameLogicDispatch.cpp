@@ -153,6 +153,16 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *target = n
 	//
 	NameKeyType key;
 	Coord3D rallyPointPos = pos;
+#ifdef RTS_ZEROHOUR
+	if (target)
+	{
+		if (!Object::isRallyDestination(obj, target))
+		{
+			return;
+		}
+		rallyPointPos = *target->getPosition();
+	}
+#endif
 	if (obj->isKindOf(KINDOF_SHIPYARD)) {
 		key = NAMEKEY("BasicBoatLocomotor");
 
@@ -168,7 +178,7 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *target = n
 
 	LocomotorSet locomotorSet;
 	locomotorSet.addLocomotor( TheLocomotorStore->findLocomotorTemplate( key ) );
-	if( TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getRequiredBridgeHeight(), obj->getPosition(), &rallyPointPos ) == FALSE )
+	if( !target && TheAI->pathfinder()->clientSafeQuickDoesPathExist( locomotorSet, obj->getRequiredBridgeHeight(), obj->getPosition(), &rallyPointPos ) == FALSE )
 	{
 
 		// user feedback
@@ -219,6 +229,9 @@ static void doSetRallyPoint( Object *obj, const Coord3D& pos, Object *target = n
 	{
 		// set the rally point
 		exitInterface->setRallyPoint( &rallyPointPos );
+#ifdef RTS_ZEROHOUR
+		obj->setRallyTargetID(target ? target->getID() : INVALID_ID);
+#endif
 
 	}
 
@@ -1408,7 +1421,12 @@ bool GameLogic::onSetRallyPoint(MAYBE_UNUSED GameMessage *msg)
 	}
 #endif
 
-	doSetRallyPoint( obj, dest );
+#ifdef RTS_ZEROHOUR
+	Object *target = msg->getArgumentCount() > 2 ? findObjectByID(msg->getArgument(2)->objectID) : nullptr;
+	doSetRallyPoint(obj, dest, target);
+#else
+	doSetRallyPoint(obj, dest);
+#endif
 
 	return true;
 }

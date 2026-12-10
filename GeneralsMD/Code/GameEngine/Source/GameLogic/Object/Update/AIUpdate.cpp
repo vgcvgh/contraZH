@@ -6975,3 +6975,319 @@ Bool AIUpdateInterface::arePathLayersStillValid() {
 	}
 	return true;
 }
+
+void AIUpdateInterface::updateProductionFollow()
+{
+	if (m_productionFollowID == INVALID_ID)
+	{
+		return;
+	}
+	Object *unit = getObject();
+	Object *producer = TheGameLogic->findObjectByID(m_productionFollowID);
+	if (!producer || producer->isEffectivelyDead() || producer->testStatus(OBJECT_STATUS_SOLD) ||
+		producer->getControllingPlayer() != unit->getControllingPlayer())
+	{
+		clearProductionFollow();
+		aiIdle(CMD_FROM_AI);
+		return;
+	}
+	if (unit->isContained() || unit->isEffectivelyDead() ||
+		getAIStateType() == AI_FOLLOW_EXITPRODUCTION_PATH || getAIStateType() == AI_EXIT)
+	{
+		return;
+	}
+	if (producer->isContained() || producer->isDisabledByType(DISABLED_CHRONO))
+	{
+		if (!isIdle())
+		{
+			aiIdle(CMD_FROM_AI);
+		}
+		return;
+	}
+	const Bool moving = producer->getAI() && producer->getAI()->isMoving();
+	const Real distance = ThePartitionManager->getDistanceSquared(unit, producer, FROM_BOUNDINGSPHERE_2D);
+	if ((moving || distance > 40.0f * 40.0f) && (isIdle() || getGoalObject() != producer))
+	{
+		aiMoveToObject(producer, CMD_FROM_AI);
+	}
+}
+
+void AIUpdateInterface::clearRallyRouting()
+{
+	m_rallyDestinationID = INVALID_ID;
+	m_rallyCrateID = INVALID_ID;
+	m_rallyPhase = 0;
+	m_rallyDeadline = 0;
+	m_rallyPoll = 0;
+	m_rallyProgressPosition.zero();
+	m_rallyVisited.clear();
+}
+
+void AIUpdateInterface::parkNearRallyTarget(const Object *target, Bool preserveRoute)
+{
+	Coord3D position = *target->getPosition();
+	const Real angle = (getObject()->getID() % 16) * (2.0f * PI / 16.0f);
+	const Real distance = target->getGeometryInfo().getBoundingCircleRadius() +
+		getObject()->getGeometryInfo().getBoundingCircleRadius() + 22.0f;
+	position.x += (Real)Cos(angle) * distance;
+	position.y += (Real)Sin(angle) * distance;
+	position.z = TheTerrainLogic->getGroundHeight(position.x, position.y);
+	TheAI->pathfinder()->adjustToPossibleDestination(getObject(), getLocomotorSet(), &position);
+	aiMoveToPosition(&position, CMD_FROM_AI);
+	m_rallyCrateID = INVALID_ID;
+	if (!preserveRoute)
+	{
+		m_rallyDestinationID = INVALID_ID;
+		m_rallyPhase = 0;
+	}
+}
+
+void AIUpdateInterface::beginRallyRoute(Object *source, Bool waitForExit)
+{
+	if (!source || !source->getObjectExitInterface() || !source->getObjectExitInterface()->getRallyPoint())
+	{
+		m_rallyPhase = 0;
+		return;
+	}
+	for (size_t i = 0; i < m_rallyVisited.size(); ++i)
+	{
+		if (m_rallyVisited[i] == source->getID())
+		{
+			parkNearRallyTarget(source);
+			return;
+		}
+	}
+	if (m_rallyVisited.size() >= 16)
+	{
+		parkNearRallyTarget(source);
+		return;
+	}
+	m_rallyVisited.push_back(source->getID());
+	m_rallyCrateID = INVALID_ID;
+	m_rallyDestinationID = source->getRallyTargetID();
+	m_rallyPhase = m_rallyDestinationID != INVALID_ID ? 1 : 0;
+	m_rallyPoll = TheGameLogic->getFrame();
+	m_rallyDeadline = m_rallyPoll + 15 * LOGICFRAMES_PER_SECOND;
+	m_rallyProgressPosition = *getObject()->getPosition();
+	if (!waitForExit && !m_rallyPhase)
+	{
+		aiMoveToPosition(source->getObjectExitInterface()->getRallyPoint(), CMD_FROM_AI);
+	}
+}
+
+void AIUpdateInterface::updateRallyRouting()
+{
+	Object *unit = getObject();
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (!m_rallyPhase || now < m_rallyPoll || unit->isEffectivelyDead())
+	{
+		return;
+	}
+	m_rallyPoll = now + 1;
+	if (unit->getContainedBy())
+	{
+		m_rallyPhase = 0;
+		m_rallyCrateID = INVALID_ID;
+		return;
+	}
+	Object *target = TheGameLogic->findObjectByID(m_rallyDestinationID);
+	if (!Object::isRallyDestination(unit, target))
+	{
+		clearRallyRouting();
+		aiIdle(CMD_FROM_AI);
+		return;
+	}
+	const Coord3D &position = *unit->getPosition();
+	const Real progressX = position.x - m_rallyProgressPosition.x;
+	const Real progressY = position.y - m_rallyProgressPosition.y;
+	if (progressX * progressX + progressY * progressY > 16.0f)
+	{
+		m_rallyProgressPosition = position;
+		m_rallyDeadline = now + 15 * LOGICFRAMES_PER_SECOND;
+	}
+	if (m_rallyPhase == 4)
+	{
+		// A paused construction site must not exhaust the movement retry timeout.
+		m_rallyDeadline = now + 15 * LOGICFRAMES_PER_SECOND;
+		if (!target->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION))
+		{
+			m_rallyPhase = 1;
+		}
+	}
+	if (now > m_rallyDeadline)
+	{
+		parkNearRallyTarget(target);
+		return;
+	}
+	if (m_rallyPhase == 1 && (getAIStateType() == AI_FOLLOW_EXITPRODUCTION_PATH || getAIStateType() == AI_FOLLOW_PATH))
+	{
+		Object *source = m_rallyVisited.empty() ? nullptr : TheGameLogic->findObjectByID(m_rallyVisited.back());
+		const Coord3D *exitPoint = friend_getGoalPathPosition(0);
+		const Bool canContinue = isDoingGroundMovement() && RallyPath::hasSideEntries(target) &&
+			!target->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) &&
+			TheActionManager->canEnterObject(unit, target, CMD_FROM_PLAYER, CHECK_CAPACITY);
+		if (!canContinue || !source || !exitPoint)
+		{
+			return;
+		}
+		setPathExtraDistance(4.0f * PATHFIND_CELL_SIZE_F);
+		const Real dx = position.x - exitPoint->x, dy = position.y - exitPoint->y;
+		if (dx * dx + dy * dy > sqr(PATHFIND_CELL_SIZE_F) ||
+			RallyPath::Footprint(source, 0.0f).contains(position))
+		{
+			return;
+		}
+	}
+	if (target->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION))
+	{
+		if (m_rallyPhase != 4)
+		{
+			parkNearRallyTarget(target, TRUE);
+			m_rallyPhase = 4;
+		}
+		return;
+	}
+	if (!Object::isScrapRallyDestination(target))
+	{
+		ContainModuleInterface *contain = target->getContain();
+		if (!contain || !contain->isValidContainerFor(unit, TRUE) ||
+			!TheActionManager->canEnterObject(unit, target, CMD_FROM_PLAYER, CHECK_CAPACITY))
+		{
+			parkNearRallyTarget(target);
+			return;
+		}
+		Coord3D approach = *target->getPosition();
+		ExitInterface *targetExit = target->getObjectExitInterface();
+		Bool hasApproach = target->isKindOf(KINDOF_STRUCTURE) && isDoingGroundMovement() &&
+			targetExit && targetExit->getNaturalRallyPoint(approach, FALSE);
+		if (RallyPath::hasSideEntries(target) && isDoingGroundMovement())
+		{
+			if (m_rallyPhase == 1 || m_rallyPhase == 5 || isIdle())
+			{
+				m_rallyPhase = 2;
+				aiEnter(target, CMD_FROM_AI);
+			}
+			return;
+		}
+		if (m_rallyPhase == 1 && hasApproach)
+		{
+			TheAI->pathfinder()->adjustToPossibleDestination(unit, getLocomotorSet(), &approach);
+			const Real dx = position.x - approach.x, dy = position.y - approach.y;
+			if (dx * dx + dy * dy > 100.0f)
+			{
+				m_rallyPhase = 5;
+				aiMoveToPosition(&approach, CMD_FROM_AI);
+				return;
+			}
+		}
+		if (m_rallyPhase == 5)
+		{
+			const Real dx = position.x - approach.x, dy = position.y - approach.y;
+			if (hasApproach && !isIdle() && dx * dx + dy * dy > 100.0f)
+			{
+				return;
+			}
+		}
+		if (m_rallyPhase == 1 || m_rallyPhase == 5 || (isIdle() && now + 30 < m_rallyDeadline))
+		{
+			m_rallyPhase = 2;
+			aiEnter(target, CMD_FROM_AI);
+		}
+		return;
+	}
+	const Bool needsWeapon = unit->isKindOf(KINDOF_WEAPON_SALVAGER) && !unit->testWeaponSetFlag(WEAPONSET_CRATEUPGRADE_TWO);
+	const Bool needsArmor = unit->isKindOf(KINDOF_ARMOR_SALVAGER) && !unit->testArmorSetFlag(ARMORSET_CRATE_UPGRADE_TWO);
+	if ((!needsWeapon && !needsArmor) || unit->isKindOf(KINDOF_AIRCRAFT))
+	{
+		m_rallyPhase = 0;
+		if (target->getObjectExitInterface() && target->getObjectExitInterface()->getRallyPoint())
+		{
+			beginRallyRoute(target, FALSE);
+		}
+		else
+		{
+			parkNearRallyTarget(target);
+		}
+		return;
+	}
+	m_rallyPhase = 3;
+	Object *crate = TheGameLogic->findObjectByID(m_rallyCrateID);
+	if (crate && !crate->isDestroyed())
+	{
+		return;
+	}
+	m_rallyCrateID = INVALID_ID;
+	crate = nullptr;
+	std::set<ObjectID> reservedCrates;
+	for (Object *other = TheGameLogic->getFirstObject(); other; other = other->getNextObject())
+	{
+		AIUpdateInterface *otherAI = other->getAIUpdateInterface();
+		if (other != unit && !other->isEffectivelyDead() && otherAI && otherAI->m_rallyPhase == 3)
+		{
+			reservedCrates.insert(otherAI->m_rallyCrateID);
+		}
+	}
+	Real nearest = FLT_MAX;
+	for (Object *candidate = TheGameLogic->getFirstObject(); candidate; candidate = candidate->getNextObject())
+	{
+		if (candidate->isDestroyed() || !candidate->isSalvageCrate())
+		{
+			continue;
+		}
+		Bool canCollect = FALSE;
+		for (BehaviorModule **module = candidate->getBehaviorModules(); *module; ++module)
+		{
+			CollideModuleInterface *collide = (*module)->getCollide();
+			if (collide && collide->isSalvageCrateCollide() && collide->wouldLikeToCollideWith(unit))
+			{
+				canCollect = TRUE;
+			}
+		}
+		if (!canCollect)
+		{
+			continue;
+		}
+		const Real fx = candidate->getPosition()->x - target->getPosition()->x;
+		const Real fy = candidate->getPosition()->y - target->getPosition()->y;
+		if (fx * fx + fy * fy > 220.0f * 220.0f)
+		{
+			continue;
+		}
+		const Bool reserved = reservedCrates.find(candidate->getID()) != reservedCrates.end();
+		const Real dx = candidate->getPosition()->x - position.x;
+		const Real dy = candidate->getPosition()->y - position.y;
+		const Real distance = dx * dx + dy * dy;
+		if (!reserved && distance < nearest)
+		{
+			nearest = distance;
+			crate = candidate;
+		}
+	}
+	if (crate)
+	{
+		m_rallyCrateID = crate->getID();
+		const Coord3D *goal = getGoalPosition();
+		const Real dx = goal ? goal->x - crate->getPosition()->x : FLT_MAX;
+		const Real dy = goal ? goal->y - crate->getPosition()->y : FLT_MAX;
+		if (!isMoving() || dx * dx + dy * dy > 16.0f)
+		{
+			aiMoveToPosition(crate->getPosition(), CMD_FROM_AI);
+		}
+	}
+	else
+	{
+		if (now + 12 * LOGICFRAMES_PER_SECOND < m_rallyDeadline)
+		{
+			return;
+		}
+		m_rallyPhase = 0;
+		if (target->getObjectExitInterface() && target->getObjectExitInterface()->getRallyPoint())
+		{
+			beginRallyRoute(target, FALSE);
+		}
+		else
+		{
+			parkNearRallyTarget(target);
+		}
+	}
+}
