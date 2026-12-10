@@ -1,0 +1,14 @@
+{
+  "path": "data/ini/object/stealthgeneral.ini",
+  "baseSha256": "c1503cccf36ae4242b1a832f686130a14c56a5669990f502dd83211385ab3a7e",
+  "hunks": [
+    {
+      "before": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n  End\n\n  Prerequisites\n    Science = SCIENCE_SLTH\n  End\n",
+      "after": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n    ProducedUnitsFollow = Yes\n  End\n\n  Prerequisites\n    Science = SCIENCE_SLTH\n  End\n"
+    },
+    {
+      "before": "  End\n\n  ExperienceValue = 100 100 100 100\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n",
+      "after": "  End\n\n  ExperienceValue = 100 100 100 100\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    ProducedUnitsFollow = Yes\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n"
+    }
+  ]
+}

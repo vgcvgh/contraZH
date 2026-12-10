@@ -1,0 +1,38 @@
+{
+  "path": "data/ini/commandset.ini",
+  "baseSha256": "f6f856e6ef5e599c69a560c03bfba895a3c4f01cb5249de72c1c0c597ae728a5",
+  "hunks": [
+    {
+      "before": "  17 = Command_Guard\n  18 = Command_Stop\nEnd\n\nCommandSet SalvageFactoryCommandSet\n  1 = Command_UpgradeGLARecycling\nEnd\n\nCommandSet MedicDroidCommandSet\n   1 = Command_ConstructAmericaVehicleCyberBattleDrone\n",
+      "after": "  17 = Command_Guard\n  18 = Command_Stop\nEnd\n\nCommandSet SalvageFactoryCommandSet\n  2 = Command_SetRallyPoint\n  3 = Command_Stop\n  1 = Command_UpgradeGLARecycling\nEnd\n\nCommandSet MedicDroidCommandSet\n   1 = Command_ConstructAmericaVehicleCyberBattleDrone\n"
+    },
+    {
+      "before": "\nCommandSet Aslt_GLAVehicleCommandTruckCommandSet\n  1  = Aslt_Command_ConstructGLAWorker\n  2  = Aslt_Command_ConstructGLAInfantryRebel\n  5  = Command_CommandTruckNationalism\n  6  = Upgrade_GLACommandTruckGun\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n",
+      "after": "\nCommandSet Aslt_GLAVehicleCommandTruckCommandSet\n  1  = Aslt_Command_ConstructGLAWorker\n  2  = Aslt_Command_ConstructGLAInfantryRebel\n  5  = Command_CommandTruckNationalism\n  6  = Command_UpgradeGLACommandTruck\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n"
+    },
+    {
+      "before": "\nCommandSet Chem_GLAVehicleCommandTruckCommandSet\n  1  = Chem_Command_ConstructGLAWorker\n  2  = Chem_Command_ConstructGLAInfantryRebel\n  5  = Command_CommandTruckNationalism\n  6  = Upgrade_GLACommandTruckGun\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n",
+      "after": "\nCommandSet Chem_GLAVehicleCommandTruckCommandSet\n  1  = Chem_Command_ConstructGLAWorker\n  2  = Chem_Command_ConstructGLAInfantryRebel\n  5  = Command_CommandTruckNationalism\n  6  = Command_UpgradeGLACommandTruck\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n"
+    },
+    {
+      "before": "\nCommandSet Demo_GLAVehicleCommandTruckCommandSetNoDemoTrap\n  1  = Demo_Command_ConstructGLAWorker\n  2  = Demo_Command_ConstructGLAInfantryRebel\n  5  = Command_CommandTruckNationalism\n  6  = Upgrade_GLACommandTruckGun\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n",
+      "after": "\nCommandSet Demo_GLAVehicleCommandTruckCommandSetNoDemoTrap\n  1  = Demo_Command_ConstructGLAWorker\n  2  = Demo_Command_ConstructGLAInfantryRebel\n  5  = Command_CommandTruckNationalism\n  6  = Command_UpgradeGLACommandTruck\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n"
+    },
+    {
+      "before": "CommandSet Demo_GLAVehicleCommandTruckCommandSet\n  1  = Demo_Command_ConstructGLAWorker\n  2  = Demo_Command_ConstructGLAInfantryRebel\n  ;3  = Demo_Command_DeployDemoTrap\n  5  = Command_CommandTruckNationalism\n  6  = Upgrade_GLACommandTruckGun\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n",
+      "after": "CommandSet Demo_GLAVehicleCommandTruckCommandSet\n  1  = Demo_Command_ConstructGLAWorker\n  2  = Demo_Command_ConstructGLAInfantryRebel\n  ;3  = Demo_Command_DeployDemoTrap\n  5  = Command_CommandTruckNationalism\n  6  = Command_UpgradeGLACommandTruck\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n"
+    },
+    {
+      "before": "CommandSet Demo_GLAVehicleCommandTruckCommandSet2\n  1  = Demo_Command_ConstructGLAWorker\n  2  = Demo_Command_ConstructGLAInfantryRebel\n  ;3  = Demo_Command_DeployDemoTrap2\n  5  = Command_CommandTruckNationalism\n  6  = Upgrade_GLACommandTruckGun\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n",
+      "after": "CommandSet Demo_GLAVehicleCommandTruckCommandSet2\n  1  = Demo_Command_ConstructGLAWorker\n  2  = Demo_Command_ConstructGLAInfantryRebel\n  ;3  = Demo_Command_DeployDemoTrap2\n  5  = Command_CommandTruckNationalism\n  6  = Command_UpgradeGLACommandTruck\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n"
+    },
+    {
+      "before": "  2  = Slth_Command_ConstructGLAInfantryRebel\n  3  = Command_GPSScramblerSlth\n  5  = Command_CommandTruckNationalism\n;  5  = Command_ChinaReloadIndicator\n;  9  = Slth_Command_ConstructGLAVehicleFake\n  6  = Upgrade_GLACommandTruckGun\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n",
+      "after": "  2  = Slth_Command_ConstructGLAInfantryRebel\n  3  = Command_GPSScramblerSlth\n  5  = Command_CommandTruckNationalism\n;  5  = Command_ChinaReloadIndicator\n;  9  = Slth_Command_ConstructGLAVehicleFake\n  6  = Command_UpgradeGLACommandTruck\n\n  9  = Command_TransportExit\n  10 = Command_TransportExit\n  12 = Command_EmptyCrawler ;Command_Evacuate\n\n"
+    },
+    {
+      "before": "  8 = Command_TransportExit\n  9 = Command_TransportExit\n 10 = Command_TransportExit\n 11 = Command_EmptyCrawler ;Command_Evacuate\n 12 = Infa_Command_CombatDrop\n 16 = Command_AttackMove\n 17 = Command_Guard\n 18 = Command_Stop\nEnd\n\nCommandSet AirF_AmericaVehicleHumveeCommandSet\n",
+      "after": "  8 = Command_TransportExit\n  9 = Command_TransportExit\n 10 = Command_TransportExit\n 11 = Command_EmptyCrawler ;Command_Evacuate\n 12 = Infa_Command_CombatDrop\n 15 = Command_AttackMove\n 17 = Command_Guard\n 18 = Command_Stop\nEnd\n\nCommandSet AirF_AmericaVehicleHumveeCommandSet\n"
+    }
+  ]
+}

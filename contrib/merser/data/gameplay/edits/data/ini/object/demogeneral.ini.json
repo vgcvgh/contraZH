@@ -1,0 +1,14 @@
+{
+  "path": "data/ini/object/demogeneral.ini",
+  "baseSha256": "c48b565ae66e9c4242acc3a3ec912571fa5aef6e9f5e68078c2fbe468b820121",
+  "hunks": [
+    {
+      "before": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n  End\n\n  Prerequisites\n    Science = SCIENCE_DEMO\n  End\n",
+      "after": ";    Conditions = None\n;    Weapon = TERTIARY CCSelfdestructWeapon\n;  End\n\n  Behavior = AIUpdateInterface ModuleTag_AI\n    ProducedUnitsFollow = Yes\n  End\n\n  Prerequisites\n    Science = SCIENCE_DEMO\n  End\n"
+    },
+    {
+      "before": "  End\n\n  ExperienceValue = 100 100 100 100\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n",
+      "after": "  End\n\n  ExperienceValue = 100 100 100 100\n\n  Behavior = AIUpdateInterface ModuleTag_09\n    ProducedUnitsFollow = Yes\n    Turret\n      TurretTurnRate = 180\n      TurretPitchRate = 180\n      AllowsPitch = Yes\n      ControlledWeaponSlots = PRIMARY\n"
+    }
+  ]
+}
