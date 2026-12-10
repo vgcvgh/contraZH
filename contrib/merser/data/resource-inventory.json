@@ -87,13 +87,13 @@
     "package": "gameplay",
     "path": "art/textures/merserradar106.tga",
     "sha256": "f169740e6787f19c791d89e7ca6d4680bbc235f715c359f8927b2bc3f92e1691",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included original four-sprite texture"
   },
   {
     "package": "gameplay",
     "path": "art/textures/merserradar125.tga",
     "sha256": "c00a96d062bd07c417e26a1d19d5483be1326263f27db061059ab373316d8af8",
-    "source": "matching installed Contra/Merser resource"
+    "source": "assemble authored tiles and three native portrait inputs"
   },
   {
     "package": "gameplay",
@@ -483,48 +483,48 @@
     "package": "control-bar",
     "path": "data/ini/controlbarscheme.ini",
     "sha256": "54ffad3359a8624e079749c2ddd9f5c56f30c9f3cdde73bca4b6156281c22566",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "data/ini/mappedimages/handcreated/americacommandbarpro.ini",
     "sha256": "8532e83e1073108ab4bd322061476a2b56ea6a140011b7b3813a484735a16be0",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "data/ini/mappedimages/handcreated/chinacommandbarpro.ini",
     "sha256": "ce411a7ea78623e5b006ca00cc1ddc55182fb7fd9be4c35bb1b1c225bdcd590a",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "data/ini/mappedimages/handcreated/glacommandbarpro.ini",
     "sha256": "99a0ff2e8cde5fc934e039872c18fab1b6541f6ec1489ac0bd7523c801b97be4",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "data/ini/mappedimages/handcreated/obscommandbarpro.ini",
     "sha256": "ca256512239ffaa30d00b5aa0f7891db3d203725c49ce89e59aac6e0abeb11ad",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "window/genpowersshortcutbarchina.wnd",
     "sha256": "544267ae2f49f2f2e79169e2de2094231e83359914d12d3edbedb0adcd90e020",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "window/genpowersshortcutbargla.wnd",
     "sha256": "5d03d6d0b627b6587403b583c291f2dfe6d7a9df76d228884fa8d9437262b99b",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   },
   {
     "package": "control-bar",
     "path": "window/genpowersshortcutbarus.wnd",
     "sha256": "b3f99fa3d3edcb08c1e62286645a5bd04cc77565ec49ea07ab243e602112a6ef",
-    "source": "matching installed Contra/Merser resource"
+    "source": "included layout diff against the original Pro HUD"
   }
 ]
