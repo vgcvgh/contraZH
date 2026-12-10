@@ -858,7 +858,14 @@ void W3DView::updateCameraClipPlanes(const Matrix3D &transform)
 		const Vector3 camPos = transform.Get_Translation();
 		const Vector3 camDir = -transform.Get_Z_Vector();
 
+#ifdef RTS_ZEROHOUR
+		Region2D region;
+		region.lo.x = region.lo.y = -heightMap->getBorderSizeInline() * MAP_XY_FACTOR;
+		region.hi.x = (heightMap->getXExtent() - 1 - heightMap->getBorderSizeInline()) * MAP_XY_FACTOR;
+		region.hi.y = (heightMap->getYExtent() - 1 - heightMap->getBorderSizeInline()) * MAP_XY_FACTOR;
+#else
 		const Region2D region = heightMap->getDrawRegion2D();
+#endif
 		const Real minZ = TheTerrainRenderObject->getMinHeight();
 
 		// Bounding sphere
@@ -918,14 +925,17 @@ void W3DView::setCameraTransform(const Matrix3D &transform)
 
 	m_3DCamera->Set_Transform(transform);
 
+#ifdef RTS_ZEROHOUR
+	// Fit the far plane to the map before computing the visible terrain footprint.
+	updateCameraClipPlanes(transform);
+#endif
 	if (TheTerrainRenderObject)
 	{
 		updateTerrain();
 	}
-
-	// TheSuperHackers @info Camera clip planes must be updated after the terrain,
-	// because the new terrain draw size is needed to calculate the far clip plane.
+#ifndef RTS_ZEROHOUR
 	updateCameraClipPlanes(transform);
+#endif
 
 	// TheSuperHackers @fix Notify the Radar about the changed view always.
 	// This way the radar view box should always be in sync with the camera view.
@@ -4641,6 +4651,30 @@ bool W3DView::getDesiredTerrainDrawSize(ICoord2D &dimensions) const
 	{
 		dimensions.x = WorldHeightMap::FREE_CAM_DRAW_WIDTH;
 		dimensions.y = WorldHeightMap::FREE_CAM_DRAW_HEIGHT;
+		return true;
+	}
+#endif
+
+#ifdef RTS_ZEROHOUR
+	TBounds visibleBounds;
+	if (TheTerrainRenderObject && TheTerrainRenderObject->getVisibleTerrainBounds(m_3DCamera, visibleBounds))
+	{
+		const Int tile = VERTEX_BUFFER_TILE_LENGTH;
+		dimensions.x = std::max((Int)WorldHeightMap::NORMAL_DRAW_WIDTH,
+			1 + ((visibleBounds.maxX - visibleBounds.minX + tile - 1) / tile) * tile);
+		dimensions.y = std::max((Int)WorldHeightMap::NORMAL_DRAW_HEIGHT,
+			1 + ((visibleBounds.maxY - visibleBounds.minY + tile - 1) / tile) * tile);
+
+		// Retain one spare tile to avoid reallocating buffers at every zoom or rotation boundary.
+		WorldHeightMap *map = TheTerrainRenderObject->getMap();
+		if (map->getDrawWidth() > dimensions.x && map->getDrawWidth() <= dimensions.x + tile)
+		{
+			dimensions.x = map->getDrawWidth();
+		}
+		if (map->getDrawHeight() > dimensions.y && map->getDrawHeight() <= dimensions.y + tile)
+		{
+			dimensions.y = map->getDrawHeight();
+		}
 		return true;
 	}
 #endif
