@@ -1905,6 +1905,23 @@ GameMessage::Type CommandTranslator::handleGuiCommand( const CommandButton *comm
 {
 	GameMessage::Type msgType = GameMessage::MSG_INVALID;
 
+#ifdef RTS_ZEROHOUR
+	const Bool queuedTarget = QueuedTargeting::canQueue(command, pos);
+	if (queuedTarget && obj && obj->getShroudedStatus(ThePlayerList->getLocalPlayer()->getPlayerIndex()) != OBJECTSHROUD_CLEAR)
+	{
+		draw = nullptr;
+		obj = nullptr;
+	}
+	if (!queuedTarget && !draw && pos && LocalCapture::isCapture(command))
+	{
+		Object *target = LocalCapture::nearest(command, nullptr, *pos);
+		if (target)
+		{
+			draw = target->getDrawable();
+			obj = target;
+		}
+	}
+#endif
 	resolveGuiCommandTarget( command, draw, obj );
 
 	Bool currentlyValid = FALSE;

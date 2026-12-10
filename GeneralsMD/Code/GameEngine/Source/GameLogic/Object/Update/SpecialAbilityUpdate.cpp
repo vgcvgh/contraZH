@@ -1332,7 +1332,7 @@ Bool SpecialAbilityUpdate::continuePreparation()
           {
 
             RGBColor myHouseColor;
-            myHouseColor.setFromInt( getObject()->getIndicatorColor() );
+            myHouseColor.setFromInt( getObject()->getControllingPlayer()->getPlayerColor() );
 
             Real saturation = TheGlobalData->m_selectionFlashSaturationFactor;
             targetDraw->saturateRGB( myHouseColor, saturation );
@@ -2275,4 +2275,41 @@ void SpecialAbilityUpdate::loadPostProcess()
 	// extend base class
 	UpdateModule::loadPostProcess();
 
+}
+
+Bool SpecialAbilityUpdate::getActivityProgress(UnitActivityInfo &activity) const
+{
+  if (!m_active)
+  {
+    return FALSE;
+  }
+  const SpecialAbilityUpdateModuleData *data = getSpecialAbilityUpdateModuleData();
+  if (m_packingState == STATE_PACKING || m_packingState == STATE_UNPACKING)
+  {
+    return FALSE;
+  }
+  if (m_prepFrames && m_withinStartAbilityRange)
+  {
+    const char *label = "Channeling";
+    switch (data->m_specialPowerTemplate->getSpecialPowerType())
+    {
+      case SPECIAL_REMOTE_CHARGES:
+      case SPECIAL_TIMED_CHARGES:
+      case SPECIAL_BOOBY_TRAP:
+        label = "Planting";
+        break;
+      case SPECIAL_INFANTRY_CAPTURE_BUILDING:
+      case SPECIAL_BLACKLOTUS_CAPTURE_BUILDING:
+        label = "Capturing";
+        break;
+      case SPECIAL_HACKER_DISABLE_BUILDING:
+      case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
+      case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
+        label = "Hacking";
+        break;
+    }
+    return activity.set(m_prepFrames, calcPreparationFrames(),
+      label, data->m_specialPowerTemplate, m_commandOptions);
+  }
+  return FALSE;
 }
