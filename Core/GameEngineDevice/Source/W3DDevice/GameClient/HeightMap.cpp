@@ -1950,6 +1950,15 @@ void HeightMapRenderObjClass::updateCenter(CameraClass *camera, const Vector3 *c
 	Int newOrgX;
 	Int newOrgY;
 
+#ifdef RTS_ZEROHOUR
+	TBounds visibleBounds;
+	if (getVisibleTerrainBounds(camera, visibleBounds))
+	{
+		newOrgX = (visibleBounds.minX + visibleBounds.maxX + 1 - m_x) / 2;
+		newOrgY = (visibleBounds.minY + visibleBounds.maxY + 1 - m_y) / 2;
+	}
+	else
+#endif
 	if (cameraPitch > ViewDefaultLowPitchRadians)
 	{
 		// TheSuperHackers @info This is the original code to determine the center position for the visible terrain area.

@@ -2574,6 +2574,76 @@ rendered portion of the terrain.  Only a 96x96 section is rendered at any time,
 even though maps can be up to 1024x1024.  This function determines which subset
 is rendered. */
 //=============================================================================
+#ifdef RTS_ZEROHOUR
+Bool BaseHeightMapRenderObjClass::getVisibleTerrainBounds(const CameraClass *camera, TBounds &bounds) const
+{
+	if (!camera || !m_map)
+	{
+		return false;
+	}
+
+	const FrustumClass &frustum = camera->Get_Frustum();
+	const Int edges[12][2] = { {0,1}, {0,2}, {1,3}, {2,3}, {4,5}, {4,6}, {5,7}, {6,7}, {0,4}, {1,5}, {2,6}, {3,7} };
+	const Real minZ = std::min(0.0f, m_minHeight) - MAP_HEIGHT_SCALE;
+	const Real maxZ = m_maxHeight + MAP_HEIGHT_SCALE;
+	Vector3 lo, hi;
+	Bool found = false;
+
+	// Clip the frustum edges to the terrain's height slab before projecting onto the grid.
+	for (Int edge = 0; edge < 12; ++edge)
+	{
+		const Vector3 &a = frustum.Corners[edges[edge][0]];
+		const Vector3 &b = frustum.Corners[edges[edge][1]];
+		const Vector3 delta = b - a;
+		Real begin = 0.0f;
+		Real end = 1.0f;
+		if (fabs(delta.Z) < 0.0001f)
+		{
+			if (a.Z < minZ || a.Z > maxZ)
+			{
+				continue;
+			}
+		}
+		else
+		{
+			const Real t0 = (minZ - a.Z) / delta.Z;
+			const Real t1 = (maxZ - a.Z) / delta.Z;
+			begin = std::max(begin, std::min(t0, t1));
+			end = std::min(end, std::max(t0, t1));
+			if (begin > end)
+			{
+				continue;
+			}
+		}
+		for (Int endpoint = 0; endpoint < 2; ++endpoint)
+		{
+			const Vector3 point = a + delta * (endpoint ? end : begin);
+			if (!found)
+			{
+				lo = hi = point;
+				found = true;
+			}
+			lo.X = std::min(lo.X, point.X);
+			lo.Y = std::min(lo.Y, point.Y);
+			hi.X = std::max(hi.X, point.X);
+			hi.Y = std::max(hi.Y, point.Y);
+		}
+	}
+	if (!found)
+	{
+		return false;
+	}
+
+	// Four guard cells cover rounding and the incremental terrain-scroll threshold.
+	const Int border = m_map->getBorderSizeInline();
+	bounds.minX = std::max(0, (Int)floor(lo.X / MAP_XY_FACTOR) + border - 4);
+	bounds.minY = std::max(0, (Int)floor(lo.Y / MAP_XY_FACTOR) + border - 4);
+	bounds.maxX = std::min(m_map->getXExtent() - 1, (Int)ceil(hi.X / MAP_XY_FACTOR) + border + 4);
+	bounds.maxY = std::min(m_map->getYExtent() - 1, (Int)ceil(hi.Y / MAP_XY_FACTOR) + border + 4);
+	return bounds.minX <= bounds.maxX && bounds.minY <= bounds.maxY;
+}
+#endif
+
 void BaseHeightMapRenderObjClass::updateCenter(CameraClass *camera, const Vector3 *cameraPivot, RefRenderObjListIterator *pLightsIterator)
 {
 	if (m_map==nullptr) {
