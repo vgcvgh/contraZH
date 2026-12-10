@@ -1330,7 +1330,8 @@ void OpenContain::exitObjectViaDoor( Object *exitObj, ExitDoorType exitDoor )
 		std::vector<Coord3D> exitPath;
 		exitPath.push_back(endPosition);
 		exitPath.push_back(endPosition); // Do it twice, in case units stack up due to brief flying.  jba.
-		if (const Coord3D *rallyPoint = getRallyPoint()) {
+		if (getRallyPoint() && me->getRallyTargetID() == INVALID_ID) {
+			const Coord3D *rallyPoint = getRallyPoint();
 			exitPath.push_back(*rallyPoint);
 		}
 
@@ -1342,6 +1343,7 @@ void OpenContain::exitObjectViaDoor( Object *exitObj, ExitDoorType exitDoor )
 			}
 
 			ai->aiFollowPath( &exitPath, me, CMD_FROM_AI );
+			ai->beginRallyRoute(me, TRUE);
 
 			TheAI->pathfinder()->updateGoal(exitObj, &endPosition, TheTerrainLogic->getLayerForDestination(&endPosition));
 		}
@@ -1355,6 +1357,10 @@ void OpenContain::exitObjectViaDoor( Object *exitObj, ExitDoorType exitDoor )
 		///< @todo This really should be automatically wrapped up in an activation sequence	for objects in general
 		// tell the AI about it
 		TheAI->pathfinder()->addObjectToPathfindMap( exitObj );
+		if (exitObj->getAI() && getRallyPoint())
+		{
+			exitObj->getAI()->beginRallyRoute(me, FALSE);
+		}
 	}
 }
 // ------------------------------------------------------------------------------------------------
@@ -1433,13 +1439,14 @@ void OpenContain::exitObjectInAHurry( Object *exitObj )
 			ai->setIgnoreCollisionTime(computeExitIgnoreCollisionFrames(exitObj, ai, startPosition, endPosition));
 		}
 		exitPath.push_back(endPosition);
-		if (m_rallyPointExists) {
+		if (m_rallyPointExists && me->getRallyTargetID() == INVALID_ID) {
 			exitPath.push_back(m_rallyPoint);
 		}
 
 		if( ai )
 		{
 			ai->doQuickExit( &exitPath );
+			ai->beginRallyRoute(me, TRUE);
 
 			TheAI->pathfinder()->updateGoal(exitObj, &endPosition, TheTerrainLogic->getLayerForDestination(&endPosition));
 		}
@@ -1449,6 +1456,10 @@ void OpenContain::exitObjectInAHurry( Object *exitObj )
 		///< @todo This really should be automatically wrapped up in an activation sequence	for objects in general
 		// tell the AI about it
 		TheAI->pathfinder()->addObjectToPathfindMap( exitObj );
+		if (exitObj->getAI() && getRallyPoint())
+		{
+			exitObj->getAI()->beginRallyRoute(me, FALSE);
+		}
 	}
 }
 
@@ -1694,6 +1705,16 @@ void OpenContain::orderAllPassengersToExit( CommandSourceType commandSource, Boo
 		// call it
 		if( rider->getAI() )
 		{
+			if (!instantly && commandSource == CMD_FROM_AI && isTunnelContain() &&
+				rider->getAI()->getAIStateType() == AI_EXIT)
+			{
+				Object *exit = rider->getAI()->getGoalObject();
+				if (exit && !exit->isEffectivelyDead() && !exit->isDisabled() &&
+					exit->getContain() && exit->getContain()->isTunnelContain())
+				{
+					continue;
+				}
+			}
 			if( instantly )
 			{
 				rider->getAI()->aiExitInstantly( getObject(), commandSource );
@@ -1894,8 +1915,11 @@ Bool OpenContain::hasObjectsWantingToEnterOrExit() const
 //-------------------------------------------------------------------------------------------------
 void OpenContain::setRallyPoint( const Coord3D *pos )
 {
-	m_rallyPoint = *pos;
-	m_rallyPointExists = true;
+	m_rallyPointExists = pos != nullptr;
+	if (pos)
+	{
+		m_rallyPoint = *pos;
+	}
 }
 
 //-------------------------------------------------------------------------------------------------

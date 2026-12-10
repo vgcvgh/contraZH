@@ -70,6 +70,7 @@ void AssaultTransportAIUpdate::reset()
 	m_state = IDLE;
 	m_framesRemaining = 0;
 	m_isAttackMove = FALSE;
+	m_attackMoveTargetsCursor = FALSE;
 	m_isAttackObject = FALSE;
 	m_newOccupantsAreNewMembers = FALSE;
 }
@@ -89,10 +90,12 @@ void AssaultTransportAIUpdate::aiDoCommand(const AICommandParms* parms)
 		switch( parms->m_cmd )
 		{
 			case AICMD_ATTACKMOVE_TO_POSITION:
+			case AICMD_SMART_ATTACKMOVE_TO_POSITION:
 				//Reset because we have been ordered to do something.
 				reset();
 				m_attackMoveGoalPos = parms->m_pos;
 				m_isAttackMove = TRUE;
+				m_attackMoveTargetsCursor = parms->m_cmd == AICMD_SMART_ATTACKMOVE_TO_POSITION;
 				break;
 			case AICMD_ATTACK_OBJECT:
 				//Reset because we have been ordered to do something.
@@ -323,7 +326,9 @@ UpdateSleepTime AssaultTransportAIUpdate::update()
 		if( m_isAttackMove && getAIStateType() != AI_ATTACK_MOVE_TO )
 		{
 			//Continue to move towards the attackmove area.
-			aiAttackMoveToPosition( &m_attackMoveGoalPos, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI );
+			aiAttackMoveToPosition( &m_attackMoveGoalPos, NO_MAX_SHOTS_LIMIT,
+				CMD_FROM_AI,
+				m_attackMoveTargetsCursor ? &m_attackMoveGoalPos : nullptr );
 		}
 		else if( m_isAttackObject )
 		{
@@ -477,7 +482,8 @@ void AssaultTransportAIUpdate::giveFinalOrders()
 			}
 			else if( m_isAttackMove )
 			{
-				ai->aiAttackMoveToPosition( &m_attackMoveGoalPos, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
+				ai->aiAttackMoveToPosition( &m_attackMoveGoalPos, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER,
+					m_attackMoveTargetsCursor ? &m_attackMoveGoalPos : nullptr );
 			}
 
 			ai->setAllowedToChase( FALSE );
@@ -507,7 +513,7 @@ void AssaultTransportAIUpdate::xfer( Xfer *xfer )
 #if RETAIL_COMPATIBLE_XFER_SAVE
   XferVersion currentVersion = 1;
 #else
-  XferVersion currentVersion = 2;
+  XferVersion currentVersion = 3;
 #endif
   XferVersion version = currentVersion;
   xfer->xferVersion( &version, currentVersion );
@@ -541,6 +547,14 @@ void AssaultTransportAIUpdate::xfer( Xfer *xfer )
 	if( version >= 2 )
 	{
 		xfer->xferBool( &m_newOccupantsAreNewMembers );
+	}
+	if (version >= 3)
+	{
+		xfer->xferBool(&m_attackMoveTargetsCursor);
+	}
+	else
+	{
+		m_attackMoveTargetsCursor = FALSE;
 	}
 
 }
