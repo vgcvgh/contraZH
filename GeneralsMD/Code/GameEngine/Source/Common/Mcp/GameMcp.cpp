@@ -110,6 +110,7 @@ GameMcp *GameMcp::createFromCommandLine()
 	Int port = 0;
 	AsciiString map;
 	Bool pauseAtStart = FALSE;
+	Bool sandbox = FALSE;
 	for (Int i = 1; i < __argc; i++) {
 		const char *arg = __argv[i];
 		const char *value = (i + 1 < __argc) ? __argv[i + 1] : nullptr;
@@ -119,6 +120,8 @@ GameMcp *GameMcp::createFromCommandLine()
 			}
 		} else if (strnicmp(arg, "-mcpport:", 9) == 0 || strnicmp(arg, "-mcpport=", 9) == 0) {
 			port = atoi(arg + 9);
+		} else if (stricmp(arg, "-mcpSandbox") == 0) {
+			sandbox = TRUE;
 		} else if (stricmp(arg, "-mcpStartPaused") == 0) {
 			pauseAtStart = TRUE;
 		} else if (value && stricmp(arg, "-mcpGame") == 0) {
@@ -139,6 +142,7 @@ GameMcp *GameMcp::createFromCommandLine()
 	mcp->m_port = port;
 	mcp->m_map = map;
 	mcp->m_pauseAtStart = pauseAtStart;
+	mcp->m_sandbox = sandbox;
 	return mcp;
 }
 
@@ -184,7 +188,7 @@ void GameMcp::startGameFromCommandLine()
 		return;
 	}
 	m_map = mapKey;
-	m_sandbox = slots.size() == 1;
+	m_sandbox = m_sandbox || slots.size() == 1;
 	SkirmishLaunch::launch(mapKey, seed, TheGlobalData->m_framesPerSecondLimit);
 }
 

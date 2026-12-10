@@ -34,6 +34,13 @@
 #include "Common/PlayerList.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/ScriptActions.h"
+#include "GameLogic/Scripts.h"
+#include "GameClient/GUICallbacks.h"
+#include "GameClient/GameClient.h"
+#include "GameClient/Shell.h"
+#include "GameClient/InGameUI.h"
+#include "GameClient/Mouse.h"
 
 namespace
 {
@@ -74,6 +81,14 @@ McpJson cmdStatus(const McpJson &)
 	result.set("time_frozen_by_script", TheScriptEngine && TheScriptEngine->isTimeFrozenScript());
 	result.set("headless", TheGlobalData->m_headless != FALSE);
 	result.set("sandbox", TheGameMcp->isSandbox() != FALSE);
+	result.set("input_enabled", TheInGameUI && TheInGameUI->getInputEnabled());
+	result.set("mouse_visible", TheMouse && TheMouse->getVisibility());
+	result.set("ending", TheScriptEngine && TheScriptEngine->isGameEnding());
+	result.set("reviewing", TheScriptEngine && TheScriptEngine->isReviewingMatch());
+	result.set("can_open_menu", canOpenQuitMenu() != FALSE);
+	result.set("quit_menu_visible", TheInGameUI && TheInGameUI->isQuitMenuVisible());
+	result.set("client_frame", TheGameClient ? TheGameClient->getFrame() : 0);
+	result.set("shell_active", TheShell && TheShell->isShellActive());
 	if (TheGlobalData->m_headless) {
 		result.set("speed_fps", TheGameMcp->getHeadlessFps());
 	} else {
@@ -87,6 +102,43 @@ McpJson cmdStatus(const McpJson &)
 		result.set("start_error", gameMcpStartError().str());
 	}
 	return result;
+}
+
+McpJson cmdTestMatchResult(const McpJson &args)
+{
+	requirePausable();
+	if (!TheGameMcp->isSandbox() || !TheGameLogic->isInSkirmishGame() || !TheGameLogic->isGamePaused())
+	{
+		gameMcpFail("requires a paused private skirmish sandbox");
+	}
+	const std::string result = gameMcpArgString(args, "result");
+	ScriptAction *action = nullptr;
+	if (result == "victory")
+	{
+		action = newInstance(ScriptAction)(ScriptAction::VICTORY);
+	}
+	else if (result == "defeat")
+	{
+		action = newInstance(ScriptAction)(ScriptAction::DEFEAT);
+	}
+	else if (result == "local_defeat")
+	{
+		action = newInstance(ScriptAction)(ScriptAction::LOCALDEFEAT);
+	}
+	else if (result == "exit_timer")
+	{
+		TheScriptEngine->startEndGameTimer();
+	}
+	else
+	{
+		gameMcpFail("unknown test result");
+	}
+	if (action)
+	{
+		TheScriptActions->executeAction(action);
+		deleteInstance(action);
+	}
+	return cmdStatus(McpJson::makeObject());
 }
 
 McpJson cmdPause(const McpJson &)
@@ -265,6 +317,7 @@ void gameMcpRegisterStateCommands()
 {
 	gameMcpRegisterCommand("game.status", cmdStatus,
 		"In game, mode, map, frame (30 per second), paused, speed, headless, sandbox, local player, start_error.");
+	gameMcpRegisterCommand("game.test_match_result", cmdTestMatchResult, "{result} Private sandbox result and exit-timer regression test.");
 	gameMcpRegisterCommand("game.pause", cmdPause, "Pauses the game logic (the window keeps drawing).");
 	gameMcpRegisterCommand("game.resume", cmdResume, "Lets the game logic run again.");
 	gameMcpRegisterCommand("game.step", cmdStep, "{frames=1} Runs that many logic frames, then pauses.");

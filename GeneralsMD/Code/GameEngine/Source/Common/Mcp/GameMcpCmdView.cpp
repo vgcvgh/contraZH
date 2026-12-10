@@ -26,6 +26,11 @@
 #include "GameMcpCommands.h"
 
 #include "Common/GameMcp.h"
+#include "Common/GameEngine.h"
+#include "Common/FramePacer.h"
+#include "GameClient/Drawable.h"
+#include "GameClient/GameClient.h"
+#include "GameNetwork/NetworkInterface.h"
 #include "Common/GlobalData.h"
 #include "GameClient/Display.h"
 #include "GameClient/View.h"
@@ -78,6 +83,41 @@ McpJson cmdCamera(const McpJson &args)
 	return describeCamera();
 }
 
+McpJson cmdMotionSample(const McpJson &args)
+{
+	requireWindow();
+	McpJson result = McpJson::makeObject();
+	result.set("frame", TheGameLogic->getFrame());
+	result.set("client_frame", TheGameClient->getFrame());
+	result.set("render_fps", TheFramePacer->getUpdateFps());
+	result.set("render_limit", TheFramePacer->getActualFramesPerSecondLimit());
+	result.set("logic_fps", TheFramePacer->getActualLogicTimeScaleFps());
+	result.set("phase", TheGameEngine->getLogicFrameProgress());
+	result.set("network_phase", TheFramePacer->getLogicFramePhase());
+	result.set("network", TheNetwork != nullptr);
+	result.set("smooth", TheGlobalData->m_smoothUnitMotion != FALSE);
+	if (args.has("id"))
+	{
+		const Object *object = gameMcpRequireObject(gameMcpArgInt(args, "id"));
+		result.set("position", gameMcpCoord(*object->getPosition()));
+		result.set("angle", object->getOrientation());
+		const Drawable *draw = object->getDrawable();
+		if (draw)
+		{
+			const Matrix3D *transform = draw->getDrawnTransformMatrix();
+			const Vector3 pos = transform->Get_Translation();
+			Coord3D coord;
+			coord.x = pos.X;
+			coord.y = pos.Y;
+			coord.z = pos.Z;
+			result.set("drawn_position", gameMcpCoord(coord));
+			result.set("drawn_angle", atan2((*transform)[1][0], (*transform)[0][0]));
+			result.set("drawn_phase", draw->getDrawnProgress());
+		}
+	}
+	return result;
+}
+
 McpJson cmdScreenshot(const McpJson &args)
 {
 	requireWindow();
@@ -97,6 +137,8 @@ McpJson cmdScreenshot(const McpJson &args)
 
 void gameMcpRegisterViewCommands()
 {
+	gameMcpRegisterCommand("view.motion_sample", cmdMotionSample,
+		"{id?} Reads render timing and optional logical/drawn object transforms without changing the simulation.");
 	gameMcpRegisterCommand("view.camera", cmdCamera,
 		"{id? | x?, y?, angle?, pitch?, zoom?, reset?} Moves the camera (to an object or a position) and returns where it is.");
 	gameMcpRegisterCommand("view.screenshot", cmdScreenshot, "{path, quality=85} Writes what the window shows to a .jpg or .png file.");
