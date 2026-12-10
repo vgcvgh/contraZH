@@ -84,7 +84,11 @@ public:
 	// please note: it is very important, for game/net sync reasons, to ensure that
 	// a valid radiusdecal is created, even if will not be visible to the local player,
 	// since some logic makes decisions based on this.
-	void createRadiusDecal(const Coord3D& pos, Real radius, const Player* owningPlayer, RadiusDecal& result) const;
+	void createRadiusDecal(const Coord3D& pos, Real radius, const Player* owningPlayer, RadiusDecal& result
+#ifdef RTS_ZEROHOUR
+		, Bool thinRing = FALSE
+#endif
+	) const;
 
 	static void parseRadiusDecalTemplate(INI* ini, void *instance, void * store, const void* /*userData*/);
 

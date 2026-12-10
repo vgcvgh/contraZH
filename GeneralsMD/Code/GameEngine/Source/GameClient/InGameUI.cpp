@@ -2358,10 +2358,61 @@ void InGameUI::setRadiusCursor(RadiusCursorType cursorType, const SpecialPowerTe
 //-------------------------------------------------------------------------------------------------
 /** handle updating of "radius cursors" that follow the mouse pos */
 //-------------------------------------------------------------------------------------------------
+const Coord3D *InGameUI::getLastGuardPosition() const
+{
+	const MoveHintStruct &hint = m_moveHint[(m_nextMoveHint + MAX_MOVE_HINTS - 1) % MAX_MOVE_HINTS];
+	if (hint.guard && hint.frame)
+	{
+		return &hint.pos;
+	}
+	return nullptr;
+}
+
+Bool InGameUI::updateGuardRadiusPreview()
+{
+	if (!getSelectCount() || !isGameplayOverlayVisible() || (m_pendingGUICommand && !isGuardCommand(m_pendingGUICommand)))
+		return FALSE;
+	const Bool held = TheSelectionTranslator && TheSelectionTranslator->isHoldingGuardCommand();
+	if (!held && !isGuardCommand(m_pendingGUICommand) && !(getLastGuardPosition() && m_clickClock.visible(timeGetTime())))
+		return FALSE;
+	setRadiusCursor(RADIUSCURSOR_GUARD_AREA, nullptr, PRIMARY_WEAPON);
+	return TRUE;
+}
+
+void InGameUI::setRadiusCursorPosition(const Coord3D &position)
+{
+	m_radiusCursorPosition = position;
+	m_curRadiusCursor.setPosition(position);
+}
+
 void InGameUI::handleRadiusCursor()
 {
+	m_guardPreviewFade = 1.0f;
+#ifdef RTS_GAME_MCP
+	if (abilityRadiusPreview && TheGameLogic->isGamePaused())
+	{
+		setRadiusCursorPosition(abilityRadiusPosition);
+		m_curRadiusCursor.setOpacity(0.82f);
+		return;
+	}
+	abilityRadiusPreview = FALSE;
+#endif
+
 	if (!m_curRadiusCursor.isEmpty())
 	{
+		if (m_curRcType == RADIUSCURSOR_GUARD_AREA && !m_pendingGUICommand)
+		{
+			const UnsignedInt now = timeGetTime();
+			const Coord3D *position = getLastGuardPosition();
+			const Bool held = TheSelectionTranslator && TheSelectionTranslator->isHoldingGuardCommand();
+			if (position && (m_clickClock.visible(now) || (!held && m_duringDoubleClickAttackMoveGuardHintTimer <= 0)))
+			{
+				setRadiusCursorPosition(*position);
+				m_guardPreviewFade = OrderFeedback::clickOpacity(m_clickClock.age(now));
+				m_curRadiusCursor.setOpacity(0.82f * m_guardPreviewFade);
+				return;
+			}
+		}
     // TheSuperHackers @feature While a cast is queued waiting on its cooldown, pin the decal
     // to the spot it will land on, so the player can see what is pending.
     if ( hasQueuedQuickCast() )

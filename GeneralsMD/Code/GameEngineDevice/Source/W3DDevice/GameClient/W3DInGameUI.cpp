@@ -296,6 +296,16 @@ W3DInGameUI::~W3DInGameUI()
 
 	}
 
+	if (m_guardPreview)
+	{
+		m_guardPreview->Remove();
+		REF_PTR_RELEASE(m_guardPreview);
+	}
+	if (m_guardClickSymbol)
+	{
+		m_guardClickSymbol->Remove();
+		REF_PTR_RELEASE(m_guardClickSymbol);
+	}
 	REF_PTR_RELEASE( m_buildingPlacementAnchor );
 	REF_PTR_RELEASE( m_buildingPlacementArrow );
 
@@ -377,6 +387,29 @@ void W3DInGameUI::update()
 //-------------------------------------------------------------------------------------------------
 void W3DInGameUI::reset()
 {
+	if (m_guardPreview)
+	{
+		m_guardPreview->Remove();
+		REF_PTR_RELEASE(m_guardPreview);
+	}
+	if (m_guardClickSymbol)
+	{
+		m_guardClickSymbol->Remove();
+		REF_PTR_RELEASE(m_guardClickSymbol);
+	}
+#ifdef RTS_GAME_MCP
+	m_testGuardUntil = 0;
+#endif
+	for (Int i = 0; i < MAX_MOVE_HINTS; ++i)
+	{
+		if (m_moveHintRenderObj[i])
+		{
+			m_moveHintRenderObj[i]->Remove();
+			REF_PTR_RELEASE(m_moveHintRenderObj[i]);
+		}
+		REF_PTR_RELEASE(m_moveHintAnim[i]);
+		m_moveHintVisualFrame[i] = 0;
+	}
 
 	// call base
 	InGameUI::reset();
@@ -520,123 +553,212 @@ void W3DInGameUI::drawActionLines()
 /** Draw the visual feedback for clicking in the world and telling units
 	* to move there */
 //-------------------------------------------------------------------------------------------------
-void W3DInGameUI::drawMoveHints( View *view )
+void W3DInGameUI::highlightAttackMoveTarget(View *view)
 {
-	Int i;
-//	Real width = 1.0f;
-//	UnsignedInt color = 0x9933FF33;  //0xAARRGGBB
-
-	for( i = 0; i < MAX_MOVE_HINTS; i++ )
+	const Bool attackCommand = isInAttackMoveToMode() ||
+		(m_pendingGUICommand && m_pendingGUICommand->getCommandType() == GUI_COMMAND_ATTACK_MOVE);
+	if (!TheMouse || TheMouse->getMouseCursor() != Mouse::ATTACKMOVETO || !attackCommand || getSelectCount() == 0)
 	{
-		Int elapsed = TheGameClient->getFrame() - m_moveHint[i].frame;
+		return;
+	}
+	const ICoord2D pixel = TheMouse->getMouseStatus()->pos;
+	Coord3D position;
+	if (TheRadar && rts::localPlayerHasRadar() && TheRadar->screenPixelToWorld(&pixel, &position))
+	{
+		return;
+	}
+	if (view->screenToTerrain(&pixel, &position))
+	{
+		highlightAttackBuilding(view->pickDrawable(&pixel, FALSE, (PickType)getPickTypesForContext(true)), 4);
+	}
+}
 
-		if( elapsed <= 40 )
+void W3DInGameUI::drawGuardPreview(View *view)
+{
+	if (m_curRcType != RADIUSCURSOR_GUARD_AREA || m_curRadiusCursor.isEmpty() || !isGameplayOverlayVisible())
+	{
+		if (m_guardPreview)
 		{
-			RectClass rect;
+			m_guardPreview->Set_Hidden(1);
+			m_guardPreview->Remove();
+		}
+		return;
+	}
+	if (!m_guardPreview)
+	{
+		m_guardPreview = NEW GuardGroundHint;
+	}
+	static_cast<GuardGroundHint *>(m_guardPreview)->setHint(m_radiusCursorPosition, min(22.0f, m_curRcRadiusOverride * 0.35f), 0.9f * m_guardPreviewFade);
+	if (m_guardPreview->Is_Hidden())
+	{
+		m_guardPreview->Set_Hidden(0);
+		W3DDisplay::m_3DScene->Add_Render_Object(m_guardPreview);
+	}
+}
 
-			// if this hint is not in this view ignore it
-			/// @todo write this to check if point is visible in view
-//			if( view->pointInView( &m_moveHint[ i ].pos == FALSE )
-//				continue;
+#ifdef RTS_GAME_MCP
+void W3DInGameUI::previewOrderFeedback(Int kind, const Coord3D &position, Bool targeting)
+{
+	m_testGuardUntil = targeting ? timeGetTime() + 15000 : 0;
+	m_testGuardPosition = position;
+	if (targeting)
+	{
+		setGUICommand(TheControlBar->findCommandButton("Command_Guard"));
+		clearGroundClickHints();
+		return;
+	}
+	setGUICommand(nullptr);
+	if (kind == 2)
+	{
+		GameMessage *message = TheMessageStream->appendMessage(GameMessage::MSG_DO_GUARD_POSITION);
+		message->appendLocationArgument(position);
+		message->appendIntegerArgument(GUARDMODE_GUARD_WITHOUT_PURSUIT);
+		return;
+	}
+	clearGroundClickHints();
+	MoveHintStruct &hint = m_moveHint[m_nextMoveHint];
+	hint.frame = __max(1u, TheGameClient->getFrame());
+	hint.pos = position;
+	hint.attackMove = kind == 1;
+	hint.guard = kind == 2;
+	hint.capture = kind == 3;
+	hint.smartAttackMove = false;
+	m_nextMoveHint = (m_nextMoveHint + 1) % MAX_MOVE_HINTS;
+}
 
-			// create render object and add to scene of needed
-			if( m_moveHintRenderObj[ i ] == nullptr )
-			{
-				RenderObjClass *hint;
-				HAnimClass *anim;
-
-				// create hint object
-				hint = W3DDisplay::m_assetManager->Create_Render_Obj(TheGlobalData->m_moveHintName.str());
-
-				AsciiString animName;
-				animName.format("%s.%s", TheGlobalData->m_moveHintName.str(), TheGlobalData->m_moveHintName.str());
-				anim = W3DDisplay::m_assetManager->Get_HAnim(animName.str());
-
-				// sanity
-				if( hint == nullptr )
-				{
-
-					DEBUG_CRASH(("unable to create hint"));
-					return;
-
-				}
-
-				// assign render objects to GUI data
-				m_moveHintRenderObj[ i ] = hint;
-
-				// note that 'anim' is returned from Get_HAnim with an AddRef, so we don't need to addref it again.
-				// however, we do need to release the contents of moveHintAnim (if any)
-				REF_PTR_RELEASE(m_moveHintAnim[i]);
-				m_moveHintAnim[i] = anim;
-
-			}
-
-			// show the render object if hidden
-			if( m_moveHintRenderObj[ i ]->Is_Hidden() == 1 ) {
-				m_moveHintRenderObj[ i ]->Set_Hidden( 0 );
-				// add to scene
-				W3DDisplay::m_3DScene->Add_Render_Object( m_moveHintRenderObj[ i ] );
-				if (m_moveHintAnim[i])
-					m_moveHintRenderObj[i]->Set_Animation(m_moveHintAnim[i], 0, RenderObjClass::ANIM_MODE_ONCE);
-			}
-
-			// move this hint render object to the position and align with terrain
-			Matrix3D transform;
-			PathfindLayerEnum layer = TheTerrainLogic->alignOnTerrain( 0, m_moveHint[ i ].pos, true, transform );
-
-			Real waterZ;
-			if (layer == LAYER_GROUND && TheTerrainLogic->isUnderwater(m_moveHint[ i ].pos.x, m_moveHint[ i ].pos.y, &waterZ))
-			{
-				Coord3D tmp = m_moveHint[ i ].pos;
-				tmp.z = waterZ;
-				Coord3D normal;
-				normal.x = 0;
-				normal.y = 0;
-				normal.z = 1;
-				makeAlignToNormalMatrix(0, tmp, normal, transform);
-			}
-
-			m_moveHintRenderObj[ i ]->Set_Transform( transform );
-
-#if 0
-			// if there is a source then draw line from source to destination
-			Object *obj = TheGameLogic->getObject( m_moveHint[ i ].sourceID );
-			if( obj )
-			{
-				Drawable *source = obj->getDrawable();
-
-				if( source )
-				{
-					Coord3D pos;
-					ICoord2D start, end;
-
-					// project start and end point to screen point
-					source->getPosition( &pos );
-					view->worldToScreen( &pos, &start );
-					view->worldToScreen( &hintPos, &end );
-
-					// draw the line
-					TheDisplay->drawLine( start.x, start.y, end.x, end.y, width, color );
-
-				}
-			}
+void W3DInGameUI::inspectOrderFeedback(Real &age, Real &angle, Int &visible, Bool &guard) const
+{
+	age = m_renderedHintAge;
+	angle = m_renderedHintAngle;
+	visible = 0;
+	for (Int i = 0; i < MAX_MOVE_HINTS; ++i)
+	{
+		if (m_moveHintRenderObj[i] && !m_moveHintRenderObj[i]->Is_Hidden() && m_moveHintRenderObj[i]->Peek_Scene())
+		{
+			++visible;
+		}
+	}
+	guard = false;
+	for (Int i = 0; i < MAX_MOVE_HINTS; ++i)
+	{
+		if (m_moveHint[i].guard && m_moveHintRenderObj[i] &&
+			!m_moveHintRenderObj[i]->Is_Hidden() && m_moveHintRenderObj[i]->Peek_Scene())
+		{
+			guard = true;
+		}
+	}
+	if (m_guardClickSymbol && !m_guardClickSymbol->Is_Hidden() && m_guardClickSymbol->Peek_Scene())
+	{
+		++visible;
+		for (Int i = 0; i < MAX_MOVE_HINTS; ++i)
+		{
+			guard = guard || (m_moveHint[i].frame && m_moveHint[i].guard);
+		}
+	}
+}
 #endif
 
-		}
-		else
+void W3DInGameUI::drawMoveHints( View *view )
+{
+	const UnsignedInt now = timeGetTime();
+	if (m_guardClickSymbol)
+	{
+		m_guardClickSymbol->Set_Hidden(1);
+		m_guardClickSymbol->Remove();
+	}
+	for (Int i = 0; i < MAX_MOVE_HINTS; ++i)
+	{
+		const Int elapsed = TheGameClient->getFrame() - m_moveHint[i].frame;
+		if (m_moveHint[i].frame != 0 && elapsed >= 0)
 		{
-
-			// hide hint marker
-			if( m_moveHintRenderObj[ i ] )
-				if( m_moveHintRenderObj[ i ]->Is_Hidden() == 0 ) {
-					m_moveHintRenderObj[ i ]->Set_Hidden( 1 );
-					W3DDisplay::m_3DScene->Remove_Render_Object( m_moveHintRenderObj[ i ] );
-				}
-
+			m_clickClock.touch(i, m_moveHint[i].frame, now);
 		}
+		if (m_moveHint[i].frame == 0 || elapsed < 0 || !m_clickClock.visible(now) || !isGameplayOverlayVisible())
+		{
+			if (m_moveHintRenderObj[i])
+			{
+				m_moveHintRenderObj[i]->Set_Hidden(1);
+				m_moveHintRenderObj[i]->Remove();
+			}
+			continue;
+		}
+		const Int kind = m_moveHint[i].capture ? 3 : (m_moveHint[i].guard ? 2 : (m_moveHint[i].attackMove ? 1 : 0));
+		if (kind == 3)
+		{
+			if (m_moveHintRenderObj[i])
+			{
+				m_moveHintRenderObj[i]->Set_Hidden(1);
+				m_moveHintRenderObj[i]->Remove();
+			}
+			if (!m_guardClickSymbol)
+			{
+				m_guardClickSymbol = NEW GuardGroundHint;
+			}
+			m_renderedHintAge = m_clickClock.age(now);
+			m_renderedHintAngle = 0;
+			static_cast<GuardGroundHint *>(m_guardClickSymbol)->setHint(m_moveHint[i].pos,
+				5.25f, OrderFeedback::clickOpacity(m_renderedHintAge), TRUE);
+			m_guardClickSymbol->Set_Hidden(0);
+			W3DDisplay::m_3DScene->Add_Render_Object(m_guardClickSymbol);
+			continue;
+		}
+		if (m_moveHintRenderObj[i] && m_moveHintModelKind[i] != kind)
+		{
+			m_moveHintRenderObj[i]->Remove();
+			REF_PTR_RELEASE(m_moveHintRenderObj[i]);
+			REF_PTR_RELEASE(m_moveHintAnim[i]);
+		}
+		if (!m_moveHintRenderObj[i])
+		{
+			const char *model = kind == 2 ? "SCGrdHint0" : (kind == 1 ? "SCAtkHint0" : "SCMovHint0");
+			m_moveHintRenderObj[i] = W3DDisplay::m_assetManager->Create_Render_Obj(model);
+			if (!m_moveHintRenderObj[i])
+			{
+				DEBUG_CRASH(("Unable to create order hint %s", model));
+				continue;
+			}
+            RenderObjClass *modelObject = m_moveHintRenderObj[i];
+            m_moveHintRenderObj[i] = NEW FadingOrderHint(modelObject);
+            modelObject->Release_Ref();
+			AsciiString animName;
+			animName.format("%s.%s", model, model);
+			REF_PTR_RELEASE(m_moveHintAnim[i]);
+			m_moveHintAnim[i] = W3DDisplay::m_assetManager->Get_HAnim(animName.str());
+			m_moveHintModelKind[i] = kind;
+			m_moveHintRenderObj[i]->Set_Hidden(1);
+		}
+		RenderObjClass *hint = m_moveHintRenderObj[i];
+		if (hint->Is_Hidden() || m_moveHintVisualFrame[i] != m_moveHint[i].frame)
+		{
+			hint->Set_Hidden(0);
+			if (!hint->Peek_Scene())
+			{
+				W3DDisplay::m_3DScene->Add_Render_Object(hint);
+			}
+
+			m_moveHintVisualFrame[i] = m_moveHint[i].frame;
+		}
+		const Real age = m_clickClock.age(now);
+		static_cast<FadingOrderHint *>(hint)->updateVisual(m_moveHintAnim[i], age);
+		Matrix3D transform;
+		const PathfindLayerEnum layer = TheTerrainLogic->alignOnTerrain(0, m_moveHint[i].pos, true, transform);
+		Real waterZ;
+		if (layer == LAYER_GROUND && TheTerrainLogic->isUnderwater(m_moveHint[i].pos.x, m_moveHint[i].pos.y, &waterZ))
+		{
+			Coord3D position = m_moveHint[i].pos;
+			position.z = waterZ;
+			Coord3D normal = { 0, 0, 1 };
+			makeAlignToNormalMatrix(0, position, normal, transform);
+		}
+		m_renderedHintAge = age;
+		m_renderedHintAngle = m_clickClock.rotation(now);
+		transform.Rotate_Z(m_renderedHintAngle);
+		Vector3 raised = transform.Get_Translation();
+		raised.Z += 1.25f;
+		transform.Set_Translation(raised);
+		hint->Set_Transform(transform);
 
 	}
-
 }
 
 //-------------------------------------------------------------------------------------------------

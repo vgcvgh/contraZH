@@ -37,6 +37,9 @@
 #include "Common/Xfer.h"
 #include "GameClient/RadiusDecal.h"
 #include "GameClient/Shadow.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/OrderFeedback.h"
+#endif
 #include "GameLogic/GameLogic.h"
 
 
@@ -65,7 +68,11 @@ static Color alliedDecalColor(const Player *owner, Int mode)
 }
 
 // ------------------------------------------------------------------------------------------------
-void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, const Player* owningPlayer, RadiusDecal& result) const
+void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, const Player* owningPlayer, RadiusDecal& result
+#ifdef RTS_ZEROHOUR
+	, Bool thinRing
+#endif
+) const
 {
 	result.clear();
 
@@ -75,7 +82,11 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
 		return;
 	}
 
-	if (m_name.isEmpty() || radius <= 0.0f)
+	if ((m_name.isEmpty()
+#ifdef RTS_ZEROHOUR
+		&& !thinRing
+#endif
+	) || radius <= 0.0f)
 		return;
 
 	// it is now considered nonEmpty, regardless of the state of m_decal, etc
@@ -97,6 +108,15 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
 		decalInfo.m_sizeX = radius*2;									// world space dimensions
 		decalInfo.m_sizeY = radius*2;									// world space dimensions
 
+#ifdef RTS_ZEROHOUR
+		if (thinRing)
+		{
+			strlcpy(decalInfo.m_ShadowName, "AttackRangeLocal32", ARRAY_SIZE(decalInfo.m_ShadowName));
+			decalInfo.m_type = SHADOW_ALPHA_DECAL;
+			decalInfo.m_thinRing = TRUE;
+			decalInfo.m_sizeX = decalInfo.m_sizeY = (radius + 4.0f) * 2.0f;
+		}
+#endif
 		result.m_decal = TheProjectedShadowManager->addDecal(&decalInfo);
 		if (result.m_decal)
 		{
@@ -106,6 +126,12 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
 			{
 				color = alliedDecalColor(owningPlayer, alliedMode);
 			}
+#ifdef RTS_ZEROHOUR
+			if (thinRing)
+			{
+				color = OrderFeedback::RANGE_RGB;
+			}
+#endif
 			result.m_decal->setColor(color);
 			result.m_decal->setPosition(pos.x, pos.y, pos.z);
 			result.m_template = this;
