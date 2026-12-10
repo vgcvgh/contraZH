@@ -118,6 +118,11 @@ public:
 class WorkerAIInterface
 {
 	public:
+		virtual Object *getSupplyHome() const = 0;
+		virtual Object *getSupplyWorksite() const = 0;
+		virtual Bool canDeliverFromWorksite(const Object *center) const = 0;
+		virtual Object *getGatheringCenterForDisplay() const = 0;
+		virtual void assignSupplyHome(Object *home) = 0;
 		virtual void exitingSupplyTruckState() = 0; ///< This worker is leaving a supply truck task and should go back to Dozer mode.
 };
 
@@ -178,6 +183,7 @@ public:
 	/** return a dock point for the action and task (if valid) ... note it can return nullptr
 	if no point has been set for the combination of task and point */
 	virtual const Coord3D* getDockPoint( DozerTask task, DozerDockPoint point ) override;
+	virtual Bool refreshBuildPosition(DozerTask task) override;
 
 	virtual void setBuildSubTask( DozerBuildSubTask subTask ) override { m_buildSubTask = subTask; };
 	virtual DozerBuildSubTask getBuildSubTask() override { return m_buildSubTask; }
@@ -206,6 +212,13 @@ public:
 	virtual UnsignedInt getActionDelayForDock( Object *dock ) override;
 
 // worker specific
+	virtual Object *getSupplyHome() const override;
+	virtual Object *getSupplyWorksite() const override;
+	virtual Bool canDeliverFromWorksite(const Object *center) const override;
+	virtual Object *getGatheringCenterForDisplay() const override;
+	virtual void assignSupplyHome(Object *home) override;
+	Bool isSupplyHomeActive() const { return m_supplyHomeActive; }
+	Bool isFollowingSupplyHome() const { return m_followingSupplyHome; }
 	Bool isSupplyTruckBrainActiveAndBusy();
 	void resetSupplyTruckBrain();
 	void resetDozerBrain();
@@ -256,7 +269,14 @@ protected:
 
 	DozerBuildSubTask m_buildSubTask;		///< for building and actually docking for the build
 
+	Bool updateSupplyHome();
+
 // Supply Truck data
+	ObjectID m_supplyHome;
+	ObjectID m_supplyWorksite;
+	Bool m_supplyHomeActive;
+	Bool m_followingSupplyHome;
+	Bool m_supplyHomeInitialized;
 	Int m_numberBoxes;
 	ObjectID									m_preferredDock;			///< Instead of searching, try this one first
 	Bool m_forcePending; // To prevent a function from doing a setState, forceWanting will latch into here until serviced.
