@@ -211,6 +211,9 @@ public:
 	Bool pleaseHelpMeIamUnderTheWata(Real x, Real y);
 	Real getWaterHeightIfUnderwater(Real x, Real y);
 	W3DBridgeBuffer* getBridgeBuffer() const { return m_bridgeBuffer; }
+#ifdef RTS_ZEROHOUR
+	Bool getVisibleTerrainBounds(const CameraClass *camera, TBounds &bounds) const;
+#endif
 	Real getMinHeight(void) const {return m_minHeight;}	///<return minimum height of entire terrain
 	Real getMaxHeight(void) const {return m_maxHeight;}	///<return maximum height of entire terrain
 	Real getMaxCellHeight(Real x, Real y) const;	///< returns maximum height of the 4 cell corners.

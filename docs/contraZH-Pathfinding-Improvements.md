@@ -55,3 +55,15 @@ Ported from Reforged commit `b7514253ed7cc2ad403cebe6dac64626751cc70f`.
 
 Cheat builds provide a [pathfinding overlay](contraZH-Debug-and-Cheats.md#pathfinding-overlay) and
 a [counter log](contraZH-Debug-and-Cheats.md#pathfinding-log).
+
+## Builders approaching construction
+
+* Dozers and workers check work positions against their pathfinding footprint. If the
+original point cannot accommodate the builder, they choose a nearby side of the foundation.
+* A builder that makes no positional progress for three seconds tries another work position.
+The current foundation and queued construction orders remain assigned. Retries use the ordinary
+movement pathfinder without teleporting the builder or changing collision rules.
+* Starting construction or repair clears an earlier interactive rally route. A worker sent
+from a command center to a tunnel no longer detours to the tunnel after receiving a build order.
+* The approach retry state is included in saves. Airborne construction and bridge repair keep
+their original initial-position rules.
