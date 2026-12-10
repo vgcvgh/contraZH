@@ -28,6 +28,9 @@
 #pragma once
 
 #include "GameClient/InGameUI.h"
+#if defined(RTS_ZEROHOUR)
+#include "GameClient/HoldMoveGesture.h"
+#endif
 
 class ThingTemplate;
 
@@ -53,6 +56,19 @@ private:
 	Coord3D m_rightMouseDownCameraPos;
 
 	SelectCountMap m_selectCountMap;
+#if defined(RTS_ZEROHOUR)
+	HoldMoveGesture m_holdMove;
+	Bool m_commandMouseDown;
+	Bool m_rightMouseButtonIsDown;
+	Bool m_rightMouseCommandUsed;
+	Int m_heldAttackKey;
+	Int m_heldGuardKey;
+	Int m_heldCaptureKey;
+	UnsignedInt m_targetCursorStarted;
+	DrawableList m_holdMoveSelection;
+	Bool canHoldMove(const ICoord2D &pixel, Bool allowQueue = FALSE) const;
+	void updateHoldMove(const ICoord2D &pixel);
+#endif
 
 	Bool selectFriends( Drawable *draw, GameMessage *createTeamMsg, Bool dragSelecting );
 	Bool killThemKillThemAll( Drawable *draw, GameMessage *killThemAllMsg );
@@ -65,6 +81,17 @@ public:
 	//changes the mode of drag selecting to it's opposite
 	void setDragSelecting(Bool dragSelect);
 	void setLeftMouseButton(Bool state);
+#if defined(RTS_ZEROHOUR)
+	Bool isHoldingAttackCommand() const;
+	Bool isHoldingGuardCommand() const;
+	Bool isHoldingCaptureCommand() const;
+	void clearHeldTargetKey() { m_heldGuardKey = m_heldCaptureKey = -1; }
+	Bool consumeHoldMoveRelease() { return m_holdMove.release(); }
+	void setHeldAttackKey(Int key) { m_heldGuardKey = m_heldCaptureKey = -1; m_heldAttackKey = key; }
+	void setHeldGuardKey(Int key);
+	void setHeldCaptureKey(Int key);
+	void cancelHeldCommand() { m_holdMove.cancel(); m_heldAttackKey = m_heldGuardKey = m_heldCaptureKey = -1; }
+#endif
 
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
   Bool m_HandOfGodSelectionMode;

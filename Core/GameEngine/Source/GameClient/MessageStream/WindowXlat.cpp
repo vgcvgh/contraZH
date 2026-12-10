@@ -55,6 +55,12 @@
 #include "GameClient/WindowXlat.h"
 #include "GameClient/Shell.h"
 #include "GameClient/Display.h"
+#ifdef RTS_ZEROHOUR
+#include "Common/GlobalData.h"
+#include "GameClient/SelectionXlat.h"
+#include "GameClient/InGameUI.h"
+#include "GameClient/View.h"
+#endif
 
 
 // DEFINES ////////////////////////////////////////////////////////////////////
@@ -356,6 +362,18 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 	// If TheShell doesn't exist, then well, we're not in RTS, we're in GUIEdit
 	if( returnCode == WIN_INPUT_USED && !forceKeepMessage )// || (TheShell && TheShell->isShellActive()))
 	{
+#ifdef RTS_ZEROHOUR
+		if (TheGlobalData->m_smartAttackMove && TheSelectionTranslator &&
+			(msg->getType() == GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_UP ||
+			 msg->getType() == GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_UP))
+		{
+			TheSelectionTranslator->setLeftMouseButton(FALSE);
+			TheSelectionTranslator->setDragSelecting(FALSE);
+			TheInGameUI->setSelecting(FALSE);
+			TheInGameUI->endAreaSelectHint(nullptr);
+			TheTacticalView->setMouseLock(FALSE);
+		}
+#endif
 		disp = DESTROY_MESSAGE;
 	}
 

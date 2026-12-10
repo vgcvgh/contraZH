@@ -662,6 +662,11 @@ public:
 		MSG_SET_DIPLOMACY_STANCE,										///< (player index, Bool ally) the sender treats that player as an ally or an enemy
 		MSG_ENABLE_LOBBY_RULE,												///< (LobbyRule) the Generals Online host turns a lobby rule on at the start of a match
 
+		MSG_QUEUE_PLAYER_ORDER,							///< (original message type, original arguments) enqueue a unit order
+
+		MSG_WORKER_ENTER_TUNNEL,
+		MSG_SET_AUTO_ATTACK_IN_RANGE,				///< (Bool) enable automatic range acquisition for the sender
+
 		MSG_BEGIN_DEBUG_NETWORK_MESSAGES = 1900,		///< network messages that exist only in debug/internal builds. all grouped separately.
 
 #if defined(RTS_DEBUG) || defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)

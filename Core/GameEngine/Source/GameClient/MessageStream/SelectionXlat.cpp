@@ -27,6 +27,10 @@
 // Author: Michael S. Booth, January 2001
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#ifdef RTS_ZEROHOUR
+#include "GameClient/Keyboard.h"
+#include "GameClient/MetaEvent.h"
+#endif
 
 #include "Common/ActionManager.h"
 #include "Common/GameAudio.h"
@@ -46,6 +50,12 @@
 #include "GameLogic/Module/UpdateModule.h"
 
 #include "GameClient/ControlBar.h"
+#if defined(RTS_ZEROHOUR)
+#include "GameClient/GameWindow.h"
+#include "GameClient/GUICallbacks.h"
+#include "Common/Radar.h"
+#include "Common/OptionPreferences.h"
+#endif
 #include "GameClient/Display.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameClient.h"
@@ -257,6 +267,12 @@ SelectionTranslator::SelectionTranslator()
 {
 	m_leftMouseButtonIsDown = FALSE;
 	m_dragSelecting = FALSE;
+#if defined(RTS_ZEROHOUR)
+	m_commandMouseDown = FALSE;
+	m_rightMouseButtonIsDown = m_rightMouseCommandUsed = FALSE;
+	m_heldAttackKey = m_heldGuardKey = m_heldCaptureKey = -1;
+	m_targetCursorStarted = 0;
+#endif
 	m_lastGroupSelTime = 0;
 	m_lastGroupSelGroup = -1;
 	m_leftMouseDownAnchor.zero();
@@ -358,12 +374,130 @@ Bool SelectionTranslator::killThemKillThemAll( Drawable *draw, GameMessage *kill
  * NOTE: This handler changes the event semantics for mouse buttons from
  * LEFT_DOWN -> LEFT_UP  to  LEFT_DOWN -> { LEFT_UP, AREA_SELECTION, or DRAWABLE_PICKED }
  */
+#if defined(RTS_ZEROHOUR)
+Bool SelectionTranslator::canHoldMove(const ICoord2D &pixel, Bool allowQueue) const
+{
+	const CommandButton *command = TheInGameUI->getGUICommand();
+	if (!TheGlobalData->m_smartAttackMove ||
+		!TheGameEngine->isActive() || TheGameLogic->isGamePaused() ||
+		!TheInGameUI->getInputEnabled() || TheInGameUI->isQuitMenuVisible() ||
+		TheWindowManager->winGetFocus() ||
+		(command && command->getCommandType() != GUI_COMMAND_ATTACK_MOVE) ||
+		TheInGameUI->getPendingPlaceType() ||
+		TheInGameUI->isInReverseMoveToMode() || TheInGameUI->isInForceMoveToMode() ||
+		TheInGameUI->isInForceAttackMode() || TheInGameUI->isInWaypointMode() ||
+		(!allowQueue && (TheInGameUI->isInPreferSelectionMode() || TheKeyboard->isShift())) || TheKeyboard->isCtrl() ||
+		!TheInGameUI->areSelectedObjectsControllable())
+	{
+		return FALSE;
+	}
+	Coord3D radarPosition;
+	if (TheRadar && TheRadar->screenPixelToWorld(&pixel, &radarPosition))
+	{
+		return FALSE;
+	}
+	GameWindow *window = TheWindowManager->getWindowUnderCursor(pixel.x, pixel.y);
+	while (window)
+	{
+		if (window->winGetInputFunc() == LeftHUDInput)
+		{
+			break;
+		}
+		if (!BitIsSet(window->winGetStatus(), WIN_STATUS_SEE_THRU))
+		{
+			return FALSE;
+		}
+		window = window->winGetParent();
+	}
+	return TRUE;
+}
+
+Bool SelectionTranslator::isHoldingAttackCommand() const
+{
+	return (m_holdMove.active() && m_holdMove.attack() && m_commandMouseDown) ||
+		(m_heldAttackKey >= 0 && TheGlobalData->m_attackQuickCast && TheKeyboard &&
+		 TheKeyboard->isKeyDown((KeyDefType)m_heldAttackKey));
+}
+
+void SelectionTranslator::setHeldGuardKey(Int key)
+{
+	cancelHeldCommand();
+	m_heldGuardKey = key;
+	m_targetCursorStarted = timeGetTime();
+}
+
+void SelectionTranslator::setHeldCaptureKey(Int key)
+{
+	cancelHeldCommand();
+	m_heldCaptureKey = key;
+	m_targetCursorStarted = timeGetTime();
+}
+
+Bool SelectionTranslator::isHoldingGuardCommand() const
+{
+	return m_heldGuardKey >= 0 && TheKeyboard &&
+		(TheKeyboard->isKeyDown((KeyDefType)m_heldGuardKey) || m_commandMouseDown ||
+		 timeGetTime() - m_targetCursorStarted < 250);
+}
+
+Bool SelectionTranslator::isHoldingCaptureCommand() const
+{
+	return m_heldCaptureKey >= 0 && TheKeyboard &&
+		(TheKeyboard->isKeyDown((KeyDefType)m_heldCaptureKey) || m_commandMouseDown ||
+		 timeGetTime() - m_targetCursorStarted < 250);
+}
+
+void SelectionTranslator::updateHoldMove(const ICoord2D &pixel)
+{
+	if (!m_holdMove.pending() && !m_holdMove.active())
+	{
+		return;
+	}
+	Coord3D position;
+	position.zero();
+	const Bool attackHeld = m_heldAttackKey >= 0 && TheGlobalData->m_attackQuickCast &&
+		TheKeyboard->isKeyDown((KeyDefType)m_heldAttackKey);
+	const Bool valid = (m_commandMouseDown || attackHeld) && !m_dragSelecting && canHoldMove(pixel) &&
+		m_holdMoveSelection == *TheInGameUI->getAllSelectedDrawables() &&
+		TheTacticalView->screenToTerrain(&pixel, &position);
+	const Int tolerance = __min(3, TheMouse->m_dragTolerance);
+	const Bool dragged = abs(pixel.x - m_leftMouseDownAnchor.x) > tolerance ||
+		abs(pixel.y - m_leftMouseDownAnchor.y) > tolerance;
+	const Bool first = !m_holdMove.active();
+	if (m_holdMove.update(timeGetTime(), valid, dragged, position.x, position.y))
+	{
+		const GameMessage::Type type = m_holdMove.attack() ? GameMessage::MSG_DO_ATTACKMOVETO : GameMessage::MSG_DO_MOVETO;
+		GameMessage *move = TheMessageStream->appendMessage(type);
+		move->appendLocationArgument(position);
+		if (m_holdMove.attack())
+		{
+			move->appendBooleanArgument(TheGlobalData->m_attackMode == AttackMode_Smart);
+			TheInGameUI->appendAttackMoveTarget(move, pixel);
+		}
+		if (first)
+		{
+			pickAndPlayUnitVoiceResponse(TheInGameUI->getAllSelectedDrawables(), type);
+			if (m_holdMove.attack())
+			{
+				TheInGameUI->clearArmedMoveMode();
+				TheInGameUI->setGUICommand(nullptr);
+			}
+		}
+	}
+}
+#endif
+
 GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessage *msg)
 {
 	GameMessageDisposition disp = KEEP_MESSAGE;
 
 	if(	!TheInGameUI->getInputEnabled() )
 	{
+#if defined(RTS_ZEROHOUR)
+		setLeftMouseButton(FALSE);
+		m_commandMouseDown = m_rightMouseButtonIsDown = m_rightMouseCommandUsed = FALSE;
+		m_heldAttackKey = m_heldGuardKey = m_heldCaptureKey = -1;
+#endif
 		//Keep the message so the other translators (WindowXlat) can handle.
 		if( m_dragSelecting )
 		{
@@ -377,6 +511,60 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 	}
 
 	GameMessage::Type t = msg->getType();
+#if defined(RTS_ZEROHOUR)
+	if (t == GameMessage::MSG_FRAME_TICK && TheMouse && TheTacticalView)
+	{
+		if ((m_heldGuardKey >= 0 || m_heldCaptureKey >= 0) &&
+			!isHoldingGuardCommand() && !isHoldingCaptureCommand())
+		{
+			clearHeldTargetKey();
+			if (!TheInGameUI->getGUICommand() &&
+				(TheMouse->getMouseCursor() == Mouse::GUARD_LOCAL || TheMouse->getMouseCursor() == Mouse::CAPTUREBUILDING))
+			{
+				TheMouse->setCursor(Mouse::ARROW);
+			}
+		}
+		updateHoldMove(TheMouse->getMouseStatus()->pos);
+	}
+	else if (t == GameMessage::MSG_META_STOP)
+	{
+		m_holdMove.cancel();
+		m_heldAttackKey = m_heldGuardKey = m_heldCaptureKey = -1;
+	}
+	if (TheGlobalData->m_smartAttackMove)
+	{
+		if (t == GameMessage::MSG_META_TOGGLE_ATTACKMOVE)
+		{
+			TheInGameUI->setGUICommand(nullptr);
+			TheInGameUI->clearArmedMoveMode();
+			TheInGameUI->toggleAttackMoveToMode();
+			const ICoord2D pixel = TheMouse->getMouseStatus()->pos;
+			const Bool quickKey = TheGlobalData->m_attackQuickCast && m_heldAttackKey >= 0 &&
+				TheKeyboard->isKeyDown((KeyDefType)m_heldAttackKey);
+			if (quickKey && TheKeyboard->isShift() && canHoldMove(pixel, TRUE))
+			{
+				Coord3D position;
+				if (TheTacticalView->screenToTerrain(&pixel, &position))
+				{
+					GameMessage *order = TheMessageStream->appendMessage(GameMessage::MSG_DO_ATTACKMOVETO);
+					order->appendLocationArgument(position);
+					order->appendBooleanArgument(TheGlobalData->m_attackMode == AttackMode_Smart);
+					TheInGameUI->appendAttackMoveTarget(order, pixel);
+					TheInGameUI->clearArmedMoveMode();
+				}
+			}
+			else if ((m_commandMouseDown || quickKey) && canHoldMove(pixel))
+			{
+				m_holdMoveSelection = *TheInGameUI->getAllSelectedDrawables();
+				m_holdMove.begin(timeGetTime(), true);
+				updateHoldMove(TheMouse->getMouseStatus()->pos);
+			}
+			TheInGameUI->showAttackCursor();
+			return DESTROY_MESSAGE;
+		}
+
+	}
+#endif
 	switch (t)
 	{
 		case GameMessage::MSG_META_BEGIN_FORCEATTACK:
@@ -412,6 +600,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 		// Note that the raw left messages are only used to draw feedback now when
 		// appropriate. All actual selection code takes place in
 		// MSG_MOUSE_LEFT_CLICK & MSG_MOUSE_LEFT_DOUBLE_CLICK
+		case GameMessage::MSG_RAW_MOUSE_LEFT_DOUBLE_CLICK:
 		case GameMessage::MSG_RAW_MOUSE_LEFT_BUTTON_DOWN:
 		{
 			disp = onRawMouseLeftButtonDown(msg);
@@ -425,6 +614,7 @@ GameMessageDisposition SelectionTranslator::translateGameMessage(const GameMessa
 			disp = onRawMouseLeftButtonUp(msg);
 			break;
 		}
+		case GameMessage::MSG_RAW_MOUSE_RIGHT_DOUBLE_CLICK:
 		case GameMessage::MSG_RAW_MOUSE_RIGHT_BUTTON_DOWN:
 		{
 			disp = onRawMouseRightButtonDown(msg);
@@ -543,6 +733,13 @@ GameMessageDisposition SelectionTranslator::onRawMousePosition(MAYBE_UNUSED cons
 {
 	ICoord2D pixel;
 	pixel = msg->getArgument( 0 )->pixel;
+#if defined(RTS_ZEROHOUR)
+	updateHoldMove(pixel);
+	if (m_holdMove.ownsDrag() || (TheGlobalData->m_smartAttackMove && m_rightMouseButtonIsDown && m_commandMouseDown))
+	{
+		return KEEP_MESSAGE;
+	}
+#endif
 
 	// modifier appears to be unused, and the argument doesn't exist.  jba.
 	//Int modifier = msg->getArgument( 1 )->integer;
@@ -702,6 +899,14 @@ GameMessageDisposition SelectionTranslator::onMouseoverDrawableHint(MAYBE_UNUSED
 		return KEEP_MESSAGE;
 	}
 
+#if defined(RTS_ZEROHOUR)
+	if (TheInGameUI->isGameplayOverlayVisible() && (isHoldingGuardCommand() || isHoldingCaptureCommand()))
+	{
+		TheMouse->setCursor(isHoldingGuardCommand() ? Mouse::GUARD_LOCAL : Mouse::CAPTUREBUILDING);
+		return DESTROY_MESSAGE;
+	}
+#endif
+
 	GameMessage::Type msgType = TheGameClient->evaluateContextCommand(draw, draw->getPosition(), CommandTranslator::EVALUATE_ONLY);
 	if( msgType != GameMessage::MSG_INVALID )
 	{
@@ -818,6 +1023,23 @@ GameMessageDisposition SelectionTranslator::onMouseLeftClick(MAYBE_UNUSED const 
 	SelectionInfo si;
 	if (contextCommandForNewSelection(currentList, &drawablesThatWillSelect, &si, isPoint))
 	{
+#if defined(RTS_ZEROHOUR)
+		if (isPoint && !TheGlobalData->m_useAlternateMouse)
+		{
+			Coord3D position;
+			if (TheTacticalView->screenToTerrain(&selectionRegion.lo, &position))
+			{
+				Drawable *target = TheTacticalView->pickDrawable(&selectionRegion.lo, FALSE,
+					(PickType)getPickTypesForContext(false));
+				// Resolve before a later click changes the selected group in this input batch.
+				if (TheGameClient->evaluateContextCommand(target, &position, CommandTranslator::DO_COMMAND) != GameMessage::MSG_INVALID)
+				{
+					TheInGameUI->clearArmedMoveMode();
+					return DESTROY_MESSAGE;
+				}
+			}
+		}
+#endif
 		return KEEP_MESSAGE;
 	}
 
@@ -1096,14 +1318,60 @@ GameMessageDisposition SelectionTranslator::onRawMouseLeftButtonDown(MAYBE_UNUSE
 {
 	// cannot actually start area selection yet - have to wait for cursor to move a bit
 	m_leftMouseButtonIsDown = true;
+#if defined(RTS_ZEROHOUR)
+	m_commandMouseDown = true;
+	m_heldGuardKey = m_heldCaptureKey = -1;
+	if (m_rightMouseButtonIsDown && TheGlobalData->m_smartAttackMove)
+	{
+		m_rightMouseCommandUsed = TRUE;
+	}
+#endif
 	m_leftMouseDownAnchor = msg->getArgument( 0 )->pixel;
+#if defined(RTS_ZEROHOUR)
+	m_holdMove.reset();
+	m_holdMoveSelection.clear();
+	Coord3D position;
+	const CommandButton *command = TheInGameUI->getGUICommand();
+	const Bool attack = TheInGameUI->isInAttackMoveToMode() || (command && command->getCommandType() == GUI_COMMAND_ATTACK_MOVE);
+	if (canHoldMove(m_leftMouseDownAnchor) &&
+		(attack || !TheTacticalView->pickDrawable(&m_leftMouseDownAnchor, FALSE, (PickType)getPickTypesForContext(true))) &&
+		TheTacticalView->screenToTerrain(&m_leftMouseDownAnchor, &position) &&
+		(attack || TheGameClient->evaluateContextCommand(nullptr, &position, CommandTranslator::EVALUATE_ONLY) == GameMessage::MSG_DO_MOVETO))
+	{
+		m_holdMoveSelection = *TheInGameUI->getAllSelectedDrawables();
+		const Bool cameraCommand = m_rightMouseButtonIsDown && !TheGlobalData->m_useAlternateMouse;
+		m_holdMove.begin(timeGetTime(), attack, cameraCommand);
+		if (attack || cameraCommand)
+		{
+			updateHoldMove(m_leftMouseDownAnchor);
+		}
+	}
+	else if (m_rightMouseButtonIsDown && !TheGlobalData->m_useAlternateMouse && canHoldMove(m_leftMouseDownAnchor, TRUE))
+	{
+		GameMessage *click = TheMessageStream->appendMessage(GameMessage::MSG_MOUSE_LEFT_CLICK);
+		IRegion2D point;
+		point.lo = point.hi = m_leftMouseDownAnchor;
+		click->appendPixelRegionArgument(point);
+		click->appendIntegerArgument(msg->getArgument(1)->integer);
+		m_holdMove.consumeClick();
+	}
+#endif
 
 	return KEEP_MESSAGE;
 }
 
 GameMessageDisposition SelectionTranslator::onRawMouseLeftButtonUp(MAYBE_UNUSED const GameMessage *msg)
 {
+#if defined(RTS_ZEROHOUR)
+	if (m_holdMove.release())
+	{
+		MetaEventTranslator::discardClickForRelease(msg);
+	}
+#endif
 	m_leftMouseButtonIsDown = FALSE;
+#if defined(RTS_ZEROHOUR)
+	m_commandMouseDown = FALSE;
+#endif
 
 	if (m_dragSelecting) {
 		// Stop drag selecting now, thanks.
@@ -1151,6 +1419,28 @@ GameMessageDisposition SelectionTranslator::onRawMouseLeftButtonUp(MAYBE_UNUSED 
 
 GameMessageDisposition SelectionTranslator::onRawMouseRightButtonDown(MAYBE_UNUSED const GameMessage *msg)
 {
+#if defined(RTS_ZEROHOUR)
+	m_rightMouseButtonIsDown = TRUE;
+	m_rightMouseCommandUsed = m_commandMouseDown;
+	if (!m_commandMouseDown && (TheInGameUI->getGUICommand() || TheInGameUI->getPendingPlaceType() ||
+		TheInGameUI->hasQueuedQuickCast() || TheInGameUI->isInAttackMoveToMode()))
+	{
+		TheInGameUI->cancelQueuedQuickCast();
+		TheInGameUI->setGUICommand(nullptr);
+		TheInGameUI->clearArmedMoveMode();
+		TheInGameUI->placeBuildAvailable(nullptr, nullptr);
+		TheInGameUI->setPreventLeftClickDeselectionInAlternateMouseModeForOneClick(FALSE);
+		m_holdMove.cancel();
+		m_heldAttackKey = m_heldGuardKey = m_heldCaptureKey = -1;
+		m_rightMouseCommandUsed = TRUE;
+	}
+	if (TheGlobalData->m_smartAttackMove && m_commandMouseDown && !m_dragSelecting && !TheGlobalData->m_useAlternateMouse)
+	{
+		const Bool attack = m_holdMove.attack();
+		m_holdMoveSelection = *TheInGameUI->getAllSelectedDrawables();
+		m_holdMove.begin(timeGetTime(), attack, true);
+	}
+#endif
 	// There are three ways in which we can ignore this as a deselect:
 	// 1) 2-D position on screen
 	// 2) Time has exceeded the time which we allow for this to be a click.
@@ -1164,6 +1454,14 @@ GameMessageDisposition SelectionTranslator::onRawMouseRightButtonDown(MAYBE_UNUS
 
 GameMessageDisposition SelectionTranslator::onRawMouseRightButtonUp(MAYBE_UNUSED const GameMessage *msg)
 {
+#if defined(RTS_ZEROHOUR)
+	m_rightMouseButtonIsDown = FALSE;
+	if (m_rightMouseCommandUsed)
+	{
+		m_rightMouseCommandUsed = FALSE;
+		return KEEP_MESSAGE;
+	}
+#endif
 	const ICoord2D anchor = msg->getArgument( 0 )->pixel;
 	const UnsignedInt timeMs = (UnsignedInt) msg->getArgument( 2 )->integer;
 	const Coord3D cameraPos = TheTacticalView->getPosition();
@@ -1174,10 +1472,20 @@ GameMessageDisposition SelectionTranslator::onRawMouseRightButtonUp(MAYBE_UNUSED
 		m_rightMouseDownAnchor, anchor,
 		m_rightMouseDownCameraPos, cameraPos))
 	{
+#if defined(RTS_ZEROHOUR)
+		m_holdMove.cancel();
+		m_heldAttackKey = m_heldGuardKey = m_heldCaptureKey = -1;
+#endif
 		//Added support to cancel the GUI command without deselecting the unit(s) involved
 		//when you right click.
 		// TheSuperHackers @feature Right click also cancels a queued quick cast, so a cast
 		// waiting on a cooldown can be called off the same way an armed command is.
+		if (TheInGameUI->isInAttackMoveToMode())
+		{
+			TheInGameUI->clearArmedMoveMode();
+			TheInGameUI->setScrolling(FALSE);
+			return DESTROY_MESSAGE;
+		}
 		if( TheInGameUI->hasQueuedQuickCast() )
 		{
 			TheInGameUI->cancelQueuedQuickCast();
@@ -1208,6 +1516,33 @@ GameMessageDisposition SelectionTranslator::onRawMouseRightButtonUp(MAYBE_UNUSED
 			}
 			else if (!TheGlobalData->m_useAlternateMouse)
 			{
+#if defined(RTS_ZEROHOUR)
+				Drawable *picked = TheTacticalView->pickDrawable(&anchor, FALSE, PICK_TYPE_SELECTABLE);
+				Object *tunnel = picked ? picked->getObject() : nullptr;
+				Bool entered = FALSE;
+				if (TheGlobalData->m_smartAttackMove && tunnel && tunnel->getContain() && tunnel->getContain()->isTunnelContain())
+				{
+					const DrawableList *selection = TheInGameUI->getAllSelectedDrawables();
+					for (DrawableListCIt it = selection->begin(); it != selection->end(); ++it)
+					{
+						Object *worker = (*it)->getObject();
+						if (worker && worker->isLocallyControlled() && worker->isKindOf(KINDOF_DOZER) &&
+							worker->isKindOf(KINDOF_INFANTRY) && worker->getRelationship(tunnel) == ALLIES &&
+							TheActionManager->canEnterObject(worker, tunnel, CMD_FROM_PLAYER, CHECK_CAPACITY))
+						{
+							GameMessage *enter = TheMessageStream->appendMessage(GameMessage::MSG_WORKER_ENTER_TUNNEL);
+							enter->appendObjectIDArgument(worker->getID());
+							enter->appendObjectIDArgument(tunnel->getID());
+							entered = TRUE;
+						}
+					}
+				}
+				if (entered)
+				{
+					TheInGameUI->setScrolling(FALSE);
+					return DESTROY_MESSAGE;
+				}
+#endif
 				//No GUI command mode, so deselect everyone if we're in regular mouse mode.
 				TheInGameUI->deselectAllDrawables();
 			}
@@ -1505,4 +1840,12 @@ void SelectionTranslator::setDragSelecting(Bool dragSelect)
 void SelectionTranslator::setLeftMouseButton(Bool state)
 {
 	m_leftMouseButtonIsDown = state;
+#if defined(RTS_ZEROHOUR)
+	if (!state)
+	{
+		m_commandMouseDown = FALSE;
+		m_holdMove.reset();
+		m_holdMoveSelection.clear();
+	}
+#endif
 }

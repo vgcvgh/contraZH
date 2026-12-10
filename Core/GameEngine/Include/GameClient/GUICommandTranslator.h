@@ -41,6 +41,13 @@ class GUICommandTranslator : public GameMessageTranslator
 
 public:
 
+#ifdef RTS_ZEROHOUR
+private:
+	static Bool m_consumeRelease;
+public:
+	static Bool hasPendingPressRelease() { return m_consumeRelease; }
+	static void consumeNextPressRelease() { m_consumeRelease = TRUE; }
+#endif
 	GUICommandTranslator();
 	virtual ~GUICommandTranslator() override;
 

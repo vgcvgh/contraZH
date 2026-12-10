@@ -64,6 +64,12 @@
 // TheSuperHackers @feature for hold to aim quick cast
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
+#ifdef RTS_ZEROHOUR
+#include "GameClient/SelectionXlat.h"
+#include "Common/SpecialPower.h"
+#include "GameClient/GadgetPushButton.h"
+#include "GameClient/ControlBar.h"
+#endif
 //-----------------------------------------------------------------------------
 // DEFINES ////////////////////////////////////////////////////////////////////
 //-----------------------------------------------------------------------------
@@ -78,13 +84,16 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 	GameMessageDisposition disp = KEEP_MESSAGE;
 	GameMessage::Type t = msg->getType();
 
-	// TheSuperHackers @feature In QuickCastWithIndicator mode a hotkey arms on key down so the
-	// player can see the targeting decal and still adjust aim, then fires on key up. Every other
-	// mode keeps the original behaviour of acting only on key up.
-	const Bool holdToAim = TheGlobalData &&
+	// Local command hotkeys commit once on key down.
+	Bool pressActions = FALSE;
+#ifdef RTS_ZEROHOUR
+	pressActions = TRUE;
+#endif
+	const Bool holdToAim = !pressActions && TheGlobalData &&
 		TheGlobalData->m_castMode == CastMode_QuickCastWithIndicator;
 
-	if ( t == GameMessage::MSG_RAW_KEY_UP || (holdToAim && t == GameMessage::MSG_RAW_KEY_DOWN) )
+	if ((pressActions && (t == GameMessage::MSG_RAW_KEY_DOWN || t == GameMessage::MSG_RAW_KEY_UP)) ||
+		(!pressActions && (t == GameMessage::MSG_RAW_KEY_UP || (holdToAim && t == GameMessage::MSG_RAW_KEY_DOWN))))
 	{
 
 		//char key = msg->getArgument(0)->integer;
@@ -112,7 +121,7 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		// TheSuperHackers @feature Let Shift through so shift+hotkey batches production the same
 		// way shift+clicking the cameo does. Ctrl and Alt still bail, since those carry their own
 		// bindings (control groups and so on) that must not be shadowed by command hotkeys.
-		if( (newModState & ~SHIFT) != 0 )
+		if( (newModState & ~(SHIFT | (pressActions ? ALT : 0))) != 0 )
 			return disp;
 		WideChar key = TheKeyboard->getPrintableKey((KeyDefType)msg->getArgument(0)->integer, 0);
 		UnicodeString uKey;
@@ -128,11 +137,61 @@ GameMessageDisposition HotKeyTranslator::translateGameMessage(const GameMessage 
 		}
 		if( TheHotKeyManager )
 		{
+#ifdef RTS_ZEROHOUR
+			Bool guardHotKey = FALSE;
+			Bool captureHotKey = FALSE;
+			if (pressActions)
+			{
+				if (t == GameMessage::MSG_RAW_KEY_UP || (keyState & KEY_STATE_AUTOREPEAT))
+				{
+					return TheHotKeyManager->isHotKeyClaimed(aKey) ? DESTROY_MESSAGE : KEEP_MESSAGE;
+				}
+				GameWindow *button = TheHotKeyManager->findHotKeyWindow(aKey, TRUE);
+				if (!button)
+				{
+					button = TheHotKeyManager->findHotKeyWindow(aKey, FALSE);
+				}
+				const CommandButton *command = button ? (const CommandButton *)GadgetButtonGetData(button) : nullptr;
+				if (command && command->getCommandType() == GUI_COMMAND_ATTACK_MOVE && TheSelectionTranslator)
+				{
+					TheSelectionTranslator->setHeldAttackKey(msg->getArgument(0)->integer);
+				}
+				else if (command && TheSelectionTranslator &&
+					(command->getCommandType() == GUI_COMMAND_GUARD ||
+					 command->getCommandType() == GUI_COMMAND_GUARD_WITHOUT_PURSUIT ||
+					 command->getCommandType() == GUI_COMMAND_GUARD_FLYING_UNITS_ONLY))
+				{
+					TheSelectionTranslator->cancelHeldCommand();
+					guardHotKey = TRUE;
+				}
+				else if (command && TheSelectionTranslator)
+				{
+					const SpecialPowerTemplate *power = command->getSpecialPowerTemplate();
+					captureHotKey = power && (power->getSpecialPowerType() == SPECIAL_INFANTRY_CAPTURE_BUILDING ||
+						power->getSpecialPowerType() == SPECIAL_BLACKLOTUS_CAPTURE_BUILDING);
+					TheSelectionTranslator->cancelHeldCommand();
+				}
+			}
+#endif
 			// key down arms and previews, key up commits at wherever the cursor ended up
 			HotKeyManager::setQuickCastAiming( holdToAim && t == GameMessage::MSG_RAW_KEY_DOWN );
 
 			if( TheHotKeyManager->executeHotKey(aKey) )
+			{
+#ifdef RTS_ZEROHOUR
+				if (guardHotKey && TheSelectionTranslator)
+				{
+					TheSelectionTranslator->setHeldGuardKey(msg->getArgument(0)->integer);
+					TheMouse->setCursor(Mouse::GUARD_LOCAL);
+				}
+				else if (captureHotKey && TheSelectionTranslator && TheInGameUI->getGUICommand())
+				{
+					TheSelectionTranslator->setHeldCaptureKey(msg->getArgument(0)->integer);
+					TheMouse->setCursor(Mouse::CAPTUREBUILDING);
+				}
+#endif
 				disp = DESTROY_MESSAGE;
+			}
 
 			HotKeyManager::setQuickCastAiming( FALSE );
 		}
@@ -233,7 +292,11 @@ Bool HotKeyManager::isHotKeyClaimed( const AsciiString& keyIn ) const
 		const Bool pressableWhileNotReady =
 				BitIsSet( win->winGetStatus(), WIN_STATUS_NOT_READY ) &&
 				TheGlobalData &&
-				TheGlobalData->m_castMode != CastMode_Normal;
+				(TheGlobalData->m_castMode != CastMode_Normal
+#if defined(RTS_ZEROHOUR)
+				 || (TheGlobalData->m_smartAttackMove && TheKeyboard && TheKeyboard->isShift())
+#endif
+				);
 
 		if( !pressableWhileNotReady )
 			return FALSE;
@@ -272,7 +335,11 @@ Bool HotKeyManager::executeHotKey( const AsciiString& keyIn )
 		if( !BitIsSet( win->winGetStatus(), WIN_STATUS_ENABLED ) &&
 				BitIsSet( win->winGetStatus(), WIN_STATUS_NOT_READY ) &&
 				TheGlobalData &&
-				TheGlobalData->m_castMode != CastMode_Normal )
+				(TheGlobalData->m_castMode != CastMode_Normal
+#if defined(RTS_ZEROHOUR)
+				 || (TheGlobalData->m_smartAttackMove && TheKeyboard && TheKeyboard->isShift())
+#endif
+				) )
 		{
 			allowWhileNotReady = TRUE;
 		}

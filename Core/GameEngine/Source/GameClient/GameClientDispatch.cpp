@@ -32,6 +32,11 @@
 
 #include "Common/MessageStream.h"
 #include "GameClient/GameClient.h"
+#if defined(RTS_ZEROHOUR)
+#include "Common/GlobalData.h"
+#include "GameClient/Keyboard.h"
+#include "GameLogic/PlayerOrder.h"
+#endif
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -41,6 +46,17 @@
 	* or create new ones to pass along to the network and logic */
 GameMessageDisposition GameClientMessageDispatcher::translateGameMessage(const GameMessage *msg)
 {
+#if defined(RTS_ZEROHOUR)
+	if (TheGlobalData->m_smartAttackMove && TheKeyboard && TheKeyboard->isShift() && PlayerOrder::supports(msg->getType()))
+	{
+		PlayerOrder order;
+		if (order.read(msg))
+		{
+			TheMessageStream->GameMessageList::insertMessage(order.createMessage(TRUE), const_cast<GameMessage *>(msg));
+			return DESTROY_MESSAGE;
+		}
+	}
+#endif
 	if (msg->getType() >= GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() <= GameMessage::MSG_END_NETWORK_MESSAGES)
 		return KEEP_MESSAGE;
 	if (msg->getType() == GameMessage::MSG_NEW_GAME || msg->getType() == GameMessage::MSG_CLEAR_GAME_DATA)
