@@ -37,11 +37,14 @@
 #include "Common/ThingTemplate.h"
 #include "Common/Upgrade.h"
 #include "GameLogic/AI.h"
+#include "GameLogic/BuffSystem.h"
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Module/BodyModule.h"
+#include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Object.h"
+#include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/TerrainLogic.h"
 
@@ -130,9 +133,24 @@ McpJson cmdSpawn(const McpJson &args)
 			TheTerrainLogic->createCraterInTerrain(object);
 			TheAI->pathfinder()->addObjectToPathfindMap(object);
 		}
+		else if (gameMcpArgBool(args, "pathfind", false))
+		{
+			TheAI->pathfinder()->addObjectToPathfindMap(object);
+		}
 		if (args.has("name") && count == 1) {
 			object->setName(gameMcpArgString(args, "name").c_str());
 			TheScriptEngine->addObjectToCache(object);
+		}
+		if (gameMcpArgBool(args, "completed", false))
+		{
+			for (BehaviorModule **module = object->getBehaviorModules(); *module; ++module)
+			{
+				CreateModuleInterface *create = (*module)->getCreate();
+				if (create)
+				{
+					create->onBuildComplete();
+				}
+			}
 		}
 		ids.push((unsigned int)object->getID());
 	}
@@ -193,6 +211,49 @@ McpJson cmdSet(const McpJson &args)
 		}
 		if (args.has("upgrade")) {
 			object->giveUpgrade(requireUpgrade(gameMcpArgString(args, "upgrade")));
+		}
+		if (args.has("disabled") || args.has("temp_bonus") || args.has("buff"))
+		{
+			const Int duration = gameMcpArgInt(args, "duration_frames", 150);
+			if (duration < 1 || duration > 18000)
+			{
+				gameMcpFail("duration_frames must be between 1 and 18000");
+			}
+			if (args.has("disabled"))
+			{
+				const Int bit = gameMcpRequireFlag<DisabledMaskType>(gameMcpArgString(args, "disabled"), "disabled");
+				object->setDisabledUntil((DisabledType)bit, TheGameLogic->getFrame() + duration);
+			}
+			if (args.has("temp_bonus"))
+			{
+				const Int bit = gameMcpRequireFlag<WeaponBonusConditionFlags>(gameMcpArgString(args, "temp_bonus"), "weapon bonus");
+				object->doTempWeaponBonus((WeaponBonusConditionType)bit, duration);
+			}
+			if (args.has("buff"))
+			{
+				const BuffTemplate *buff = TheBuffTemplateStore->findBuffTemplate(gameMcpArgString(args, "buff").c_str());
+				if (!buff)
+				{
+					gameMcpFail("unknown buff template");
+				}
+				object->applyBuff(buff, duration, object);
+			}
+		}
+		if (args.has("temporary_stealth_frames") || args.has("detected_frames"))
+		{
+			StealthUpdate *stealth = object->getStealth();
+			if (!stealth)
+			{
+				gameMcpFail("the object has no stealth module");
+			}
+			if (args.has("temporary_stealth_frames"))
+			{
+				stealth->receiveTemporaryGrant((UnsignedInt)max(0, gameMcpArgInt(args, "temporary_stealth_frames")));
+			}
+			if (args.has("detected_frames"))
+			{
+				stealth->markAsDetected((UnsignedInt)max(0, gameMcpArgInt(args, "detected_frames")));
+			}
 		}
 		if (args.has("set_status") || args.has("clear_status")) {
 			const bool set = args.has("set_status");
@@ -273,7 +334,7 @@ void gameMcpRegisterCheatCommands()
 		"{template, player?, team?, x, y, z?, angle=0, count=1, spacing=20, name?} Creates objects for a player (default: the local one).");
 	gameMcpRegisterCommand("objects.destroy", cmdDestroy, "{ids, how=kill|remove} Kills objects (they die normally) or removes them silently.");
 	gameMcpRegisterCommand("objects.set", cmdSet,
-		"{ids, health? | health_percent?, max_health?, x?, y?, z?, angle?, veterancy?, upgrade?, set_status? | clear_status?} Changes objects.");
+		"{ids, health? | health_percent?, max_health?, x?, y?, z?, angle?, veterancy?, upgrade?, set_status? | clear_status?, disabled?, temp_bonus?, buff?, duration_frames=150} Changes objects.");
 	gameMcpRegisterCommand("players.set", cmdPlayerSet,
 		"{player?, money?, add_money?, rank?, add_skill_points?, add_science_points?, sciences?, all_sciences?, upgrades?, "
 		"instant_build?, special_power_delays?} Changes a player.");

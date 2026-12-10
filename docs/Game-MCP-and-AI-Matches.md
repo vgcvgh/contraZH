@@ -55,6 +55,10 @@ match. Reading state and giving orders still work there.
 
 `orders.move` accepts `reverse = true` to send the same reverse order as the terrain-click command.
 
+## Private input checks
+
+The local `ui.local_input` command accepts `device_events` with `kind` (`move`, `down`, `up`, `double`), `x` and `y`. It sends at most 4096 events to its own game window and exercises the native mouse queue without changing the desktop pointer. `input_enabled` controls the in-game input gate; `app_active` controls the game's internal active flag. `run_frames` resumes for 1 to 300 simulation frames after injecting input, then pauses for inspection. These controls require `-mcpSandbox` and are rejected in multiplayer. They do not activate a desktop window. The reply includes `app_active`, `left_button_state` and `selecting`.
+
 # AI Matches
 
 A skirmish between AI players, started from the command line, watched by an observer and logged:
