@@ -294,6 +294,7 @@ play its replays, but games with the rule off are unaffected.
 
 * The LAN host gets a `Max Camera Height` checkbox and field (210 to 1000) that overrides everyone's
 `MaxCameraHeight` for that game.
+* The LAN host profile remembers the last valid height as you type and restores it in new rooms. Turning the rule off keeps the number for later.
 * Clients need this build. Replays keep the limit they were played with.
 * Generals Online keeps its `/maxcameraheight` lobby command; GO's default (310) means the mod's own
 limit.
