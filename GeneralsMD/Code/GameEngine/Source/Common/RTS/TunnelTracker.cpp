@@ -379,9 +379,9 @@ void TunnelTracker::onTunnelDestroyed( const Object *deadTunnel )
 			m_tunnelAutoExitCount--;
 			if (!m_tunnelAutoExitCount)
 			{
-				for (inTunnelList = m_tunnelIDs.begin(); inTunnelList != m_tunnelIDs.end(); inTunnelList++)
+				for (std::list<ObjectID>::iterator remaining = m_tunnelIDs.begin(); remaining != m_tunnelIDs.end(); ++remaining)
 				{
-					obj = TheGameLogic->findObjectByID(*inTunnelList);
+					obj = TheGameLogic->findObjectByID(*remaining);
 					if (!obj)
 						continue;
 					obj->clearModelConditionState(MODELCONDITION_TUNNEL_AUTO_ENTRANCE);
