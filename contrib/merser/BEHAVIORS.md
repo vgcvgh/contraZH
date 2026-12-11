@@ -112,7 +112,7 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [4. A replaces active movement in both modes](#change-4) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362) |
 | [5. Direct enemy-target orders replace previous movement and queued orders, retain the clicked…](#change-5) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362), [#373](https://github.com/triatomic/contraZH/pull/373) |
 | [6. Nearby support units without valid targets wait behind fighting allies, then continue](#change-6) | Historical source; port pending |
-| [7. Firing passengers follow the carrier's explicit target and independently engage visible enemies…](#change-7) | [#358](https://github.com/triatomic/contraZH/pull/358), [#370](https://github.com/triatomic/contraZH/pull/370), [#375](https://github.com/triatomic/contraZH/pull/375) |
+| [7. Firing passengers follow the carrier's explicit target and independently engage visible enemies…](#change-7) | [#358](https://github.com/triatomic/contraZH/pull/358), [#370](https://github.com/triatomic/contraZH/pull/370), [#375](https://github.com/triatomic/contraZH/pull/375), [#397](https://github.com/triatomic/contraZH/pull/397), [#396](https://github.com/triatomic/contraZH/pull/396) |
 | [8. Direct-fire vehicles check terrain from muzzle height and approach a clear firing position on…](#change-8) | [#394](https://github.com/triatomic/contraZH/pull/394) |
 | [9. Ground Hijackers and flying Sky Raiders use A to reserve separate eligible vehicles near the…](#change-9) | [#395](https://github.com/triatomic/contraZH/pull/395) |
 | [10. Auto attack in weapon range is enabled by default in Game Options](#change-10) | Historical source; port pending |
@@ -153,8 +153,8 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [45. Removed thin dark horizontal lines over the battlefield caused by texture wrapping at HUD image…](#change-45) | [#347](https://github.com/triatomic/contraZH/pull/347) |
 | [46. Smaller effects sit sixteen UI units above money, leaving a clear gap to the panel](#change-46) | Historical source; port pending |
 | [47. The effect row contains combat buffs and debuffs](#change-47) | [#350](https://github.com/triatomic/contraZH/pull/350), [#349](https://github.com/triatomic/contraZH/pull/349), [#356](https://github.com/triatomic/contraZH/pull/356), [#357](https://github.com/triatomic/contraZH/pull/357), [#367](https://github.com/triatomic/contraZH/pull/367) |
-| [48. Alt shows attack ranges for all visible selected armed objects, including firing passengers and…](#change-48) | [#388](https://github.com/triatomic/contraZH/pull/388), [#389](https://github.com/triatomic/contraZH/pull/389) |
-| [49. Placement previews and selected buildings under construction show available combat weapon,…](#change-49) | [#365](https://github.com/triatomic/contraZH/pull/365), [#382](https://github.com/triatomic/contraZH/pull/382) |
+| [48. Alt shows attack ranges for all visible selected armed objects, including firing passengers and…](#change-48) | [#388](https://github.com/triatomic/contraZH/pull/388), [#389](https://github.com/triatomic/contraZH/pull/389), [#402](https://github.com/triatomic/contraZH/pull/402), [#401](https://github.com/triatomic/contraZH/pull/401), [#400](https://github.com/triatomic/contraZH/pull/400) |
+| [49. Placement previews and selected buildings under construction show available combat weapon,…](#change-49) | [#365](https://github.com/triatomic/contraZH/pull/365), [#382](https://github.com/triatomic/contraZH/pull/382), [#402](https://github.com/triatomic/contraZH/pull/402) |
 | [50. Ability, weapon, production and research timers show centered remaining seconds with small…](#change-50) | [#381](https://github.com/triatomic/contraZH/pull/381), [#390](https://github.com/triatomic/contraZH/pull/390) |
 | [51. The selected or explicitly Tab-focused unit shows timed ability use in the action-queue HUD area](#change-51) | Historical source; port pending |
 | [52. Holding Alt shows the current and next production portraits above each owned building](#change-52) | [#346](https://github.com/triatomic/contraZH/pull/346) |
@@ -163,9 +163,9 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [55. A uses the original red attack cursor; Ctrl uses its notched variant](#change-55) | [#386](https://github.com/triatomic/contraZH/pull/386), [#387](https://github.com/triatomic/contraZH/pull/387) |
 | [57. Dev and Merser install the newest versioned Generals Online package in the game folder](#change-57) | [#385](https://github.com/triatomic/contraZH/pull/385) |
 | [58. Merser follows the currently synced Dev !010 base at launcher update, then applies its sealed…](#change-58) | Historical source; port pending |
-| [59. Corrected six GLA Command Truck menus that referenced an upgrade instead of its command button…](#change-59) | Historical source; port pending |
+| [59. Corrected six GLA Command Truck menus that referenced an upgrade instead of its command button…](#change-59) | [#399](https://github.com/triatomic/contraZH/pull/399) |
 | [60. Overlapping edits, missing patch targets, source changes during preparation and a changed Dev…](#change-60) | Historical source; port pending |
 | [61. Installation verifies complete release files, rolls back interrupted changes, preserves…](#change-61) | Historical source; port pending |
-| [62. Merser installs only files declared in its release list](#change-62) | Historical source; port pending |
+| [62. Merser installs only files declared in its release list](#change-62) | [#398](https://github.com/triatomic/contraZH/pull/398) |
 | [64. Current Dev power penalties and per-ability power requirements are supported](#change-64) | [per-ability low-power validation in main](https://github.com/triatomic/contraZH/commit/f296718fa) |
 | [65. GLA recycling wrecks no longer show floating white lifetime bars](#change-65) | [#343](https://github.com/triatomic/contraZH/pull/343) |
