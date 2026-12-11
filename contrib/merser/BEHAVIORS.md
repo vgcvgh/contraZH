@@ -106,10 +106,10 @@ A link identifies an implemented component. Several catalogue entries describe m
 
 | Release entry | Current pull requests or upstream implementation |
 | --- | --- |
-| [1. Normal attack moves to the destination, stops to fight and resumes afterward](#change-1) | [#363](https://github.com/triatomic/contraZH/pull/363) |
-| [2. Smart acquisition is limited to 100 units around the click; incidental targets requiring an…](#change-2) | Historical source; port pending |
+| [1. Normal attack moves to the destination, stops to fight and resumes afterward](#change-1) | [#363](https://github.com/triatomic/contraZH/pull/363), [#403](https://github.com/triatomic/contraZH/pull/403) |
+| [2. Smart acquisition is limited to 100 units around the click; incidental targets requiring an…](#change-2) | [#403](https://github.com/triatomic/contraZH/pull/403) |
 | [3. A over a visible enemy targets that exact unit or building in Normal and Smart mode, including…](#change-3) | [#360](https://github.com/triatomic/contraZH/pull/360) |
-| [4. A replaces active movement in both modes](#change-4) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362) |
+| [4. A replaces active movement in both modes](#change-4) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362), [#403](https://github.com/triatomic/contraZH/pull/403) |
 | [5. Direct enemy-target orders replace previous movement and queued orders, retain the clicked…](#change-5) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362), [#373](https://github.com/triatomic/contraZH/pull/373) |
 | [6. Nearby support units without valid targets wait behind fighting allies, then continue](#change-6) | Historical source; port pending |
 | [7. Firing passengers follow the carrier's explicit target and independently engage visible enemies…](#change-7) | [#358](https://github.com/triatomic/contraZH/pull/358), [#370](https://github.com/triatomic/contraZH/pull/370), [#375](https://github.com/triatomic/contraZH/pull/375), [#397](https://github.com/triatomic/contraZH/pull/397), [#396](https://github.com/triatomic/contraZH/pull/396) |
@@ -129,7 +129,7 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [21. Dozers and workers validate construction/repair approach positions against their footprint and…](#change-21) | [#354](https://github.com/triatomic/contraZH/pull/354) |
 | [22. Matching unit abilities and weapon commands remain available in group selection](#change-22) | Historical source; port pending |
 | [23. Workers repair damaged allied tunnels with LMB and enter with a short RMB click](#change-23) | Historical source; port pending |
-| [24. Space cancels the current order, queue and targeting](#change-24) | Historical source; port pending |
+| [24. Space cancels the current order, queue and targeting](#change-24) | [double-click Guard off by default in main](https://github.com/triatomic/contraZH/commit/59d4c2963780) |
 | [25. Q includes hazard-cleanup and healing support units](#change-25) | [#355](https://github.com/triatomic/contraZH/pull/355) |
 | [26. Selected owned units show circular pictures of their queued actions at the corresponding…](#change-26) | Historical source; port pending |
 | [27. R is available in mixed selections containing an anti-air unit](#change-27) | [#392](https://github.com/triatomic/contraZH/pull/392) |
@@ -149,7 +149,7 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [41. Compact hotkey badges are enabled by default](#change-41) | [#376](https://github.com/triatomic/contraZH/pull/376) |
 | [42. The right Pro HUD panel is 25% wider and taller, anchored to the bottom-right corner](#change-42) | [#378](https://github.com/triatomic/contraZH/pull/378) |
 | [43. Selected portraits, command buttons and control-group cards use a crisp light outline instead…](#change-43) | Historical source; port pending |
-| [44. The left minimap retains its plain HUD background while radar is unavailable](#change-44) | Historical source; port pending |
+| [44. The left minimap retains its plain HUD background while radar is unavailable](#change-44) | [blank offline radar drawing path; verified plain USA, China, GLA and observer backgrounds in December Dev Pro data in main](https://github.com/triatomic/contraZH/commit/37c029812e1c) |
 | [45. Removed thin dark horizontal lines over the battlefield caused by texture wrapping at HUD image…](#change-45) | [#347](https://github.com/triatomic/contraZH/pull/347) |
 | [46. Smaller effects sit sixteen UI units above money, leaving a clear gap to the panel](#change-46) | Historical source; port pending |
 | [47. The effect row contains combat buffs and debuffs](#change-47) | [#350](https://github.com/triatomic/contraZH/pull/350), [#349](https://github.com/triatomic/contraZH/pull/349), [#356](https://github.com/triatomic/contraZH/pull/356), [#357](https://github.com/triatomic/contraZH/pull/357), [#367](https://github.com/triatomic/contraZH/pull/367) |
@@ -157,7 +157,7 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [49. Placement previews and selected buildings under construction show available combat weapon,…](#change-49) | [#365](https://github.com/triatomic/contraZH/pull/365), [#382](https://github.com/triatomic/contraZH/pull/382), [#402](https://github.com/triatomic/contraZH/pull/402) |
 | [50. Ability, weapon, production and research timers show centered remaining seconds with small…](#change-50) | [#381](https://github.com/triatomic/contraZH/pull/381), [#390](https://github.com/triatomic/contraZH/pull/390) |
 | [51. The selected or explicitly Tab-focused unit shows timed ability use in the action-queue HUD area](#change-51) | Historical source; port pending |
-| [52. Holding Alt shows the current and next production portraits above each owned building](#change-52) | [#346](https://github.com/triatomic/contraZH/pull/346) |
+| [52. Holding Alt shows the current and next production portraits above each owned building](#change-52) | [#346](https://github.com/triatomic/contraZH/pull/346), [#404](https://github.com/triatomic/contraZH/pull/404) |
 | [53. Producers inside tunnels or transports pause unit and upgrade queues, preserving progress and…](#change-53) | [#353](https://github.com/triatomic/contraZH/pull/353) |
 | [54. Area abilities keep their aiming phase from hotkeys and buttons in all cast modes, showing the…](#change-54) | [#361](https://github.com/triatomic/contraZH/pull/361) |
 | [55. A uses the original red attack cursor; Ctrl uses its notched variant](#change-55) | [#386](https://github.com/triatomic/contraZH/pull/386), [#387](https://github.com/triatomic/contraZH/pull/387) |
