@@ -2,25 +2,13 @@
 
 Start with the [behavior catalogue](BEHAVIORS.md) to look up one change by what a player sees. Each entry links to its implementation. The table below also links a one-commit diff for every topic.
 
-## Ready for separate review on current main
+## Independent pull requests for current upstream
 
-- [Remember the LAN host camera height](https://github.com/triatomic/contraZH/pull/340). The host can type 700, leave the room and retain both the height and checkbox state on the next launch.
-- [Keep turret rotation smooth at a frame boundary](https://github.com/triatomic/contraZH/pull/341). The renderer keeps the last yaw and pitch sample when it finishes a logic tick.
+Maintainers can review 44 individual pull requests in the [live upstream index](https://github.com/triatomic/contraZH/issues/342). The PR descriptions specify the exact checks for each change. [The per-behavior table](BEHAVIORS.md#current-upstream-coverage) distinguishes published components from historical implementations.
 
-Both ports were compiled as individual Zero Hour translation units using MSVC x86 Release and the D3D9 configuration at upstream revision 8688cad. The full current game and a multiplayer session were not run for these two ports. Their descriptions include in-game reproduction steps.
+## Historical source
 
-## How to take one change
-
-Each topic branch has a single commit whose parent is the [original engine baseline](https://github.com/triatomic/contraZH/commit/40992ac649c304cf9e6112accd48824b37ce18cb). This makes its diff readable without including earlier topics. Topics touching shared interfaces may need companion changes. The two pull requests above use the newer upstream base and can be evaluated independently.
-
-For example, fetch the turret port and cherry-pick it on your review branch.
-
-~~~sh
-git fetch https://github.com/vgcvgh/contraZH.git refs/heads/merser/turret-render-sample
-git cherry-pick FETCH_HEAD
-~~~
-
-For a historical topic, use a fresh branch at its baseline to inspect it. To port it to a newer main, compare the affected functions against current upstream and carry over the required interfaces in the third column. For the complete source, check out the contributions branch. The engine sources in that branch reconstruct the released Merser v152 source tree exactly after normalization of line endings.
+The table below gives each original topic as a single commit against its original baseline. Use the independent upstream PR for the version adapted for current main.
 
 ## Source topics
 

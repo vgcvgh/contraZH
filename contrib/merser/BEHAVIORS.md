@@ -98,3 +98,74 @@ Each entry records the released behavior and links the relevant source topics. S
 | Set a producer rally near a rotated building, then drag-select with the building selected | The path clears the selection contour. Drag-selection keeps the existing rally target. |
 | Compare a completed building, the same building under construction and its rally target outline | The foundation outline stays aligned through each state. |
 | Change the active installation channel and interrupt a staging operation | The installer checks the release files and restores a consistent set on retry. |
+
+<!-- review-status -->
+## Current upstream coverage
+
+A link identifies an implemented component. Several catalogue entries describe multiple behaviors; review the linked PR scope when choosing a feature. An empty entry still needs a current upstream port.
+
+| Release entry | Current pull requests or upstream implementation |
+| --- | --- |
+| [1. Normal attack moves to the destination, stops to fight and resumes afterward](#change-1) | [#363](https://github.com/triatomic/contraZH/pull/363) |
+| [2. Smart acquisition is limited to 100 units around the click; incidental targets requiring an…](#change-2) | Historical source; port pending |
+| [3. A over a visible enemy targets that exact unit or building in Normal and Smart mode, including…](#change-3) | [#360](https://github.com/triatomic/contraZH/pull/360) |
+| [4. A replaces active movement in both modes](#change-4) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362) |
+| [5. Direct enemy-target orders replace previous movement and queued orders, retain the clicked…](#change-5) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362), [#373](https://github.com/triatomic/contraZH/pull/373) |
+| [6. Nearby support units without valid targets wait behind fighting allies, then continue](#change-6) | Historical source; port pending |
+| [7. Firing passengers follow the carrier's explicit target and independently engage visible enemies…](#change-7) | [#358](https://github.com/triatomic/contraZH/pull/358), [#370](https://github.com/triatomic/contraZH/pull/370), [#375](https://github.com/triatomic/contraZH/pull/375) |
+| [8. Direct-fire vehicles check terrain from muzzle height and approach a clear firing position on…](#change-8) | Historical source; port pending |
+| [9. Ground Hijackers and flying Sky Raiders use A to reserve separate eligible vehicles near the…](#change-9) | Historical source; port pending |
+| [10. Auto attack in weapon range is enabled by default in Game Options](#change-10) | Historical source; port pending |
+| [11. Holding Alt displays the transparent minimap worker icon centered above the active gathering…](#change-11) | Historical source; port pending |
+| [12. Workers leave their mobile supply stash facing the exit](#change-12) | [#368](https://github.com/triatomic/contraZH/pull/368), [#384](https://github.com/triatomic/contraZH/pull/384) |
+| [13. Manual movement, Stop, building, repair, boarding and resource orders clear the former supply…](#change-13) | [#384](https://github.com/triatomic/contraZH/pull/384) |
+| [14. Units produced by GLA command trucks and headquarters follow their producer until a manual…](#change-14) | [#380](https://github.com/triatomic/contraZH/pull/380) |
+| [15. Buildings of every general use the original player-coloured radar dots, including defenses,…](#change-15) | [#366](https://github.com/triatomic/contraZH/pull/366) |
+| [16. Selection clicks and releases are retained during loading and slow frames](#change-16) | [#352](https://github.com/triatomic/contraZH/pull/352) |
+| [17. LMB selects, drag-selects and issues commands](#change-17) | Historical source; port pending |
+| [18. Command buttons, hotkeys, production/research orders and cancellation activate on press](#change-18) | [#383](https://github.com/triatomic/contraZH/pull/383), [Alt hotkeys in main](https://github.com/triatomic/contraZH/commit/4bd585344) |
+| [19. G quick-casts Guard at the pointer](#change-19) | [#364](https://github.com/triatomic/contraZH/pull/364), [#372](https://github.com/triatomic/contraZH/pull/372) |
+| [20. Shift queues supported movement, attacks, construction, repair, boarding and abilities](#change-20) | [#344](https://github.com/triatomic/contraZH/pull/344), [native queued group order executor in main](https://github.com/triatomic/contraZH/commit/ea7dac0eb) |
+| [21. Dozers and workers validate construction/repair approach positions against their footprint and…](#change-21) | [#354](https://github.com/triatomic/contraZH/pull/354) |
+| [22. Matching unit abilities and weapon commands remain available in group selection](#change-22) | Historical source; port pending |
+| [23. Workers repair damaged allied tunnels with LMB and enter with a short RMB click](#change-23) | Historical source; port pending |
+| [24. Space cancels the current order, queue and targeting](#change-24) | Historical source; port pending |
+| [25. Q includes hazard-cleanup and healing support units](#change-25) | [#355](https://github.com/triatomic/contraZH/pull/355) |
+| [26. Selected owned units show circular pictures of their queued actions at the corresponding…](#change-26) | Historical source; port pending |
+| [27. R is available in mixed selections containing an anti-air unit](#change-27) | Historical source; port pending |
+| [28. Context rally points and their lines update together on LMB release after a short click](#change-28) | Historical source; port pending |
+| [29. Assault Scrap Factory has an outgoing rally point](#change-29) | [#377](https://github.com/triatomic/contraZH/pull/377) |
+| [30. Alt+V on the tunnel's existing Evacuate button toggles automatic exit](#change-30) | [#371](https://github.com/triatomic/contraZH/pull/371), [destruction of the auto-exit tunnel in main](https://github.com/triatomic/contraZH/commit/862a80345) |
+| [31. The starting propeller scout spawns left of headquarters for all four GLA factions, with a…](#change-31) | [#351](https://github.com/triatomic/contraZH/pull/351) |
+| [32. LAN hosts keep their last valid Max Camera Height and checkbox state across rooms and game…](#change-32) | [#340](https://github.com/triatomic/contraZH/pull/340) |
+| [33. Smooth Unit Motion now interpolates movement and turning in LAN and network games between…](#change-33) | [#341](https://github.com/triatomic/contraZH/pull/341), [#374](https://github.com/triatomic/contraZH/pull/374) |
+| [34. Victory and defeat in skirmish and multiplayer keep the cursor, Escape menu, settings and…](#change-34) | [#369](https://github.com/triatomic/contraZH/pull/369) |
+| [35. Capture and selection flashes fade back to the original materials after overlapping color…](#change-35) | [#345](https://github.com/triatomic/contraZH/pull/345), [#372](https://github.com/triatomic/contraZH/pull/372) |
+| [36. Terrain draw coverage follows the visible camera footprint at every zoom and angle](#change-36) | [#359](https://github.com/triatomic/contraZH/pull/359), [terrain visibility at high zoom in main](https://github.com/triatomic/contraZH/commit/0608def7d) |
+| [37. In-match menus, including general promotions and settings, open and close immediately](#change-37) | [#348](https://github.com/triatomic/contraZH/pull/348) |
+| [38. Hover cards use the compact layout (326 UI-unit fixed width) on opaque faction-colored…](#change-38) | Historical source; port pending |
+| [39. Cards appear after one second over commands, portraits, upgrades and general promotions,…](#change-39) | Historical source; port pending |
+| [40. Card values come from loaded game data](#change-40) | Historical source; port pending |
+| [41. Compact hotkey badges are enabled by default](#change-41) | [#376](https://github.com/triatomic/contraZH/pull/376) |
+| [42. The right Pro HUD panel is 25% wider and taller, anchored to the bottom-right corner](#change-42) | [#378](https://github.com/triatomic/contraZH/pull/378) |
+| [43. Selected portraits, command buttons and control-group cards use a crisp light outline instead…](#change-43) | Historical source; port pending |
+| [44. The left minimap retains its plain HUD background while radar is unavailable](#change-44) | Historical source; port pending |
+| [45. Removed thin dark horizontal lines over the battlefield caused by texture wrapping at HUD image…](#change-45) | [#347](https://github.com/triatomic/contraZH/pull/347) |
+| [46. Smaller effects sit sixteen UI units above money, leaving a clear gap to the panel](#change-46) | Historical source; port pending |
+| [47. The effect row contains combat buffs and debuffs](#change-47) | [#350](https://github.com/triatomic/contraZH/pull/350), [#349](https://github.com/triatomic/contraZH/pull/349), [#356](https://github.com/triatomic/contraZH/pull/356), [#357](https://github.com/triatomic/contraZH/pull/357), [#367](https://github.com/triatomic/contraZH/pull/367) |
+| [48. Alt shows attack ranges for all visible selected armed objects, including firing passengers and…](#change-48) | Historical source; port pending |
+| [49. Placement previews and selected buildings under construction show available combat weapon,…](#change-49) | [#365](https://github.com/triatomic/contraZH/pull/365), [#382](https://github.com/triatomic/contraZH/pull/382) |
+| [50. Ability, weapon, production and research timers show centered remaining seconds with small…](#change-50) | [#381](https://github.com/triatomic/contraZH/pull/381) |
+| [51. The selected or explicitly Tab-focused unit shows timed ability use in the action-queue HUD area](#change-51) | Historical source; port pending |
+| [52. Holding Alt shows the current and next production portraits above each owned building](#change-52) | [#346](https://github.com/triatomic/contraZH/pull/346) |
+| [53. Producers inside tunnels or transports pause unit and upgrade queues, preserving progress and…](#change-53) | [#353](https://github.com/triatomic/contraZH/pull/353) |
+| [54. Area abilities keep their aiming phase from hotkeys and buttons in all cast modes, showing the…](#change-54) | [#361](https://github.com/triatomic/contraZH/pull/361) |
+| [55. A uses the original red attack cursor; Ctrl uses its notched variant](#change-55) | Historical source; port pending |
+| [57. Dev and Merser install the newest versioned Generals Online package in the game folder](#change-57) | Historical source; port pending |
+| [58. Merser follows the currently synced Dev !010 base at launcher update, then applies its sealed…](#change-58) | Historical source; port pending |
+| [59. Corrected six GLA Command Truck menus that referenced an upgrade instead of its command button…](#change-59) | Historical source; port pending |
+| [60. Overlapping edits, missing patch targets, source changes during preparation and a changed Dev…](#change-60) | Historical source; port pending |
+| [61. Installation verifies complete release files, rolls back interrupted changes, preserves…](#change-61) | Historical source; port pending |
+| [62. Merser installs only files declared in its release list](#change-62) | Historical source; port pending |
+| [64. Current Dev power penalties and per-ability power requirements are supported](#change-64) | [per-ability low-power validation in main](https://github.com/triatomic/contraZH/commit/f296718fa) |
+| [65. GLA recycling wrecks no longer show floating white lifetime bars](#change-65) | [#343](https://github.com/triatomic/contraZH/pull/343) |
