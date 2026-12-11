@@ -111,7 +111,7 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [3. A over a visible enemy targets that exact unit or building in Normal and Smart mode, including…](#change-3) | [#360](https://github.com/triatomic/contraZH/pull/360) |
 | [4. A replaces active movement in both modes](#change-4) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362), [#403](https://github.com/triatomic/contraZH/pull/403) |
 | [5. Direct enemy-target orders replace previous movement and queued orders, retain the clicked…](#change-5) | [#360](https://github.com/triatomic/contraZH/pull/360), [#362](https://github.com/triatomic/contraZH/pull/362), [#373](https://github.com/triatomic/contraZH/pull/373) |
-| [6. Nearby support units without valid targets wait behind fighting allies, then continue](#change-6) | Historical source; port pending |
+| [6. Nearby support units without valid targets wait behind fighting allies, then continue](#change-6) | [#405](https://github.com/triatomic/contraZH/pull/405) |
 | [7. Firing passengers follow the carrier's explicit target and independently engage visible enemies…](#change-7) | [#358](https://github.com/triatomic/contraZH/pull/358), [#370](https://github.com/triatomic/contraZH/pull/370), [#375](https://github.com/triatomic/contraZH/pull/375), [#397](https://github.com/triatomic/contraZH/pull/397), [#396](https://github.com/triatomic/contraZH/pull/396) |
 | [8. Direct-fire vehicles check terrain from muzzle height and approach a clear firing position on…](#change-8) | [#394](https://github.com/triatomic/contraZH/pull/394) |
 | [9. Ground Hijackers and flying Sky Raiders use A to reserve separate eligible vehicles near the…](#change-9) | [#395](https://github.com/triatomic/contraZH/pull/395) |
@@ -129,11 +129,11 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [21. Dozers and workers validate construction/repair approach positions against their footprint and…](#change-21) | [#354](https://github.com/triatomic/contraZH/pull/354) |
 | [22. Matching unit abilities and weapon commands remain available in group selection](#change-22) | Historical source; port pending |
 | [23. Workers repair damaged allied tunnels with LMB and enter with a short RMB click](#change-23) | Historical source; port pending |
-| [24. Space cancels the current order, queue and targeting](#change-24) | [double-click Guard off by default in main](https://github.com/triatomic/contraZH/commit/59d4c2963780) |
+| [24. Space cancels the current order, queue and targeting](#change-24) | [#406](https://github.com/triatomic/contraZH/pull/406), [double-click Guard off by default in main](https://github.com/triatomic/contraZH/commit/59d4c2963780) |
 | [25. Q includes hazard-cleanup and healing support units](#change-25) | [#355](https://github.com/triatomic/contraZH/pull/355) |
-| [26. Selected owned units show circular pictures of their queued actions at the corresponding…](#change-26) | Historical source; port pending |
+| [26. Selected owned units show circular pictures of their queued actions at the corresponding…](#change-26) | [#407](https://github.com/triatomic/contraZH/pull/407) |
 | [27. R is available in mixed selections containing an anti-air unit](#change-27) | [#392](https://github.com/triatomic/contraZH/pull/392) |
-| [28. Context rally points and their lines update together on LMB release after a short click](#change-28) | Historical source; port pending |
+| [28. Context rally points and their lines update together on LMB release after a short click](#change-28) | [#407](https://github.com/triatomic/contraZH/pull/407), [#408](https://github.com/triatomic/contraZH/pull/408) |
 | [29. Assault Scrap Factory has an outgoing rally point](#change-29) | [#377](https://github.com/triatomic/contraZH/pull/377) |
 | [30. Alt+V on the tunnel's existing Evacuate button toggles automatic exit](#change-30) | [#371](https://github.com/triatomic/contraZH/pull/371), [destruction of the auto-exit tunnel in main](https://github.com/triatomic/contraZH/commit/862a80345) |
 | [31. The starting propeller scout spawns left of headquarters for all four GLA factions, with a…](#change-31) | [#351](https://github.com/triatomic/contraZH/pull/351) |
@@ -143,9 +143,9 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [35. Capture and selection flashes fade back to the original materials after overlapping color…](#change-35) | [#345](https://github.com/triatomic/contraZH/pull/345), [#372](https://github.com/triatomic/contraZH/pull/372) |
 | [36. Terrain draw coverage follows the visible camera footprint at every zoom and angle](#change-36) | [#359](https://github.com/triatomic/contraZH/pull/359), [terrain visibility at high zoom in main](https://github.com/triatomic/contraZH/commit/0608def7d) |
 | [37. In-match menus, including general promotions and settings, open and close immediately](#change-37) | [#348](https://github.com/triatomic/contraZH/pull/348) |
-| [38. Hover cards use the compact layout (326 UI-unit fixed width) on opaque faction-colored…](#change-38) | Historical source; port pending |
-| [39. Cards appear after one second over commands, portraits, upgrades and general promotions,…](#change-39) | [#393](https://github.com/triatomic/contraZH/pull/393) |
-| [40. Card values come from loaded game data](#change-40) | Historical source; port pending |
+| [38. Hover cards use the compact layout (326 UI-unit fixed width) on opaque faction-colored…](#change-38) | [#409](https://github.com/triatomic/contraZH/pull/409) |
+| [39. Cards appear after one second over commands, portraits, upgrades and general promotions,…](#change-39) | [#393](https://github.com/triatomic/contraZH/pull/393), [#409](https://github.com/triatomic/contraZH/pull/409) |
+| [40. Card values come from loaded game data](#change-40) | [#409](https://github.com/triatomic/contraZH/pull/409) |
 | [41. Compact hotkey badges are enabled by default](#change-41) | [#376](https://github.com/triatomic/contraZH/pull/376) |
 | [42. The right Pro HUD panel is 25% wider and taller, anchored to the bottom-right corner](#change-42) | [#378](https://github.com/triatomic/contraZH/pull/378) |
 | [43. Selected portraits, command buttons and control-group cards use a crisp light outline instead…](#change-43) | Historical source; port pending |
