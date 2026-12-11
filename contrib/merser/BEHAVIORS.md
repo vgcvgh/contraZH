@@ -124,7 +124,7 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [16. Selection clicks and releases are retained during loading and slow frames](#change-16) | [#352](https://github.com/triatomic/contraZH/pull/352) |
 | [17. LMB selects, drag-selects and issues commands](#change-17) | Historical source; port pending |
 | [18. Command buttons, hotkeys, production/research orders and cancellation activate on press](#change-18) | [#383](https://github.com/triatomic/contraZH/pull/383), [Alt hotkeys in main](https://github.com/triatomic/contraZH/commit/4bd585344) |
-| [19. G quick-casts Guard at the pointer](#change-19) | [#364](https://github.com/triatomic/contraZH/pull/364), [#372](https://github.com/triatomic/contraZH/pull/372) |
+| [19. G quick-casts Guard at the pointer](#change-19) | [#364](https://github.com/triatomic/contraZH/pull/364), [#372](https://github.com/triatomic/contraZH/pull/372), [#386](https://github.com/triatomic/contraZH/pull/386), [#387](https://github.com/triatomic/contraZH/pull/387) |
 | [20. Shift queues supported movement, attacks, construction, repair, boarding and abilities](#change-20) | [#344](https://github.com/triatomic/contraZH/pull/344), [native queued group order executor in main](https://github.com/triatomic/contraZH/commit/ea7dac0eb) |
 | [21. Dozers and workers validate construction/repair approach positions against their footprint and…](#change-21) | [#354](https://github.com/triatomic/contraZH/pull/354) |
 | [22. Matching unit abilities and weapon commands remain available in group selection](#change-22) | Historical source; port pending |
@@ -160,8 +160,8 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [52. Holding Alt shows the current and next production portraits above each owned building](#change-52) | [#346](https://github.com/triatomic/contraZH/pull/346) |
 | [53. Producers inside tunnels or transports pause unit and upgrade queues, preserving progress and…](#change-53) | [#353](https://github.com/triatomic/contraZH/pull/353) |
 | [54. Area abilities keep their aiming phase from hotkeys and buttons in all cast modes, showing the…](#change-54) | [#361](https://github.com/triatomic/contraZH/pull/361) |
-| [55. A uses the original red attack cursor; Ctrl uses its notched variant](#change-55) | Historical source; port pending |
-| [57. Dev and Merser install the newest versioned Generals Online package in the game folder](#change-57) | Historical source; port pending |
+| [55. A uses the original red attack cursor; Ctrl uses its notched variant](#change-55) | [#386](https://github.com/triatomic/contraZH/pull/386), [#387](https://github.com/triatomic/contraZH/pull/387) |
+| [57. Dev and Merser install the newest versioned Generals Online package in the game folder](#change-57) | [#385](https://github.com/triatomic/contraZH/pull/385) |
 | [58. Merser follows the currently synced Dev !010 base at launcher update, then applies its sealed…](#change-58) | Historical source; port pending |
 | [59. Corrected six GLA Command Truck menus that referenced an upgrade instead of its command button…](#change-59) | Historical source; port pending |
 | [60. Overlapping edits, missing patch targets, source changes during preparation and a changed Dev…](#change-60) | Historical source; port pending |
