@@ -4,7 +4,7 @@ Start with the [behavior catalogue](BEHAVIORS.md) to look up one change by what 
 
 ## Independent pull requests for current upstream
 
-Maintainers can review 71 individual pull requests in the [live upstream index](https://github.com/triatomic/contraZH/issues/342). The PR descriptions specify the exact checks for each change. [The per-behavior table](BEHAVIORS.md#current-upstream-coverage) distinguishes published components from historical implementations.
+Maintainers can review 78 individual pull requests in the [live upstream index](https://github.com/triatomic/contraZH/issues/342). The PR descriptions specify the exact checks for each change. [The per-behavior table](BEHAVIORS.md#current-upstream-coverage) distinguishes published components from historical implementations.
 
 ## Historical source
 

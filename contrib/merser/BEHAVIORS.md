@@ -128,14 +128,14 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [20. Shift queues supported movement, attacks, construction, repair, boarding and abilities](#change-20) | [#344](https://github.com/triatomic/contraZH/pull/344), [native queued group order executor in main](https://github.com/triatomic/contraZH/commit/ea7dac0eb) |
 | [21. Dozers and workers validate construction/repair approach positions against their footprint and…](#change-21) | [#354](https://github.com/triatomic/contraZH/pull/354) |
 | [22. Matching unit abilities and weapon commands remain available in group selection](#change-22) | Historical source; port pending |
-| [23. Workers repair damaged allied tunnels with LMB and enter with a short RMB click](#change-23) | Historical source; port pending |
+| [23. Workers repair damaged allied tunnels with LMB and enter with a short RMB click](#change-23) | [#416](https://github.com/triatomic/contraZH/pull/416) |
 | [24. Space cancels the current order, queue and targeting](#change-24) | [#406](https://github.com/triatomic/contraZH/pull/406), [double-click Guard off by default in main](https://github.com/triatomic/contraZH/commit/59d4c2963780) |
 | [25. Q includes hazard-cleanup and healing support units](#change-25) | [#355](https://github.com/triatomic/contraZH/pull/355) |
 | [26. Selected owned units show circular pictures of their queued actions at the corresponding…](#change-26) | [#407](https://github.com/triatomic/contraZH/pull/407) |
 | [27. R is available in mixed selections containing an anti-air unit](#change-27) | [#392](https://github.com/triatomic/contraZH/pull/392) |
-| [28. Context rally points and their lines update together on LMB release after a short click](#change-28) | [#407](https://github.com/triatomic/contraZH/pull/407), [#408](https://github.com/triatomic/contraZH/pull/408) |
+| [28. Context rally points and their lines update together on LMB release after a short click](#change-28) | [#407](https://github.com/triatomic/contraZH/pull/407), [#408](https://github.com/triatomic/contraZH/pull/408), [ordinary rally click is dispatched on release and excludes area selection in CommandXlat.cpp in main](https://github.com/triatomic/contraZH/commit/17b7701a7402) |
 | [29. Assault Scrap Factory has an outgoing rally point](#change-29) | [#377](https://github.com/triatomic/contraZH/pull/377) |
-| [30. Alt+V on the tunnel's existing Evacuate button toggles automatic exit](#change-30) | [#371](https://github.com/triatomic/contraZH/pull/371), [destruction of the auto-exit tunnel in main](https://github.com/triatomic/contraZH/commit/862a80345) |
+| [30. Alt+V on the tunnel's existing Evacuate button toggles automatic exit](#change-30) | [#371](https://github.com/triatomic/contraZH/pull/371), [#413](https://github.com/triatomic/contraZH/pull/413), [destruction of the auto-exit tunnel in main](https://github.com/triatomic/contraZH/commit/862a80345) |
 | [31. The starting propeller scout spawns left of headquarters for all four GLA factions, with a…](#change-31) | [#351](https://github.com/triatomic/contraZH/pull/351) |
 | [32. LAN hosts keep their last valid Max Camera Height and checkbox state across rooms and game…](#change-32) | [#340](https://github.com/triatomic/contraZH/pull/340) |
 | [33. Smooth Unit Motion now interpolates movement and turning in LAN and network games between…](#change-33) | [#341](https://github.com/triatomic/contraZH/pull/341), [#374](https://github.com/triatomic/contraZH/pull/374) |
@@ -147,25 +147,25 @@ A link identifies an implemented component. Several catalogue entries describe m
 | [39. Cards appear after one second over commands, portraits, upgrades and general promotions,…](#change-39) | [#393](https://github.com/triatomic/contraZH/pull/393), [#409](https://github.com/triatomic/contraZH/pull/409) |
 | [40. Card values come from loaded game data](#change-40) | [#409](https://github.com/triatomic/contraZH/pull/409) |
 | [41. Compact hotkey badges are enabled by default](#change-41) | [#376](https://github.com/triatomic/contraZH/pull/376) |
-| [42. The right Pro HUD panel is 25% wider and taller, anchored to the bottom-right corner](#change-42) | [#378](https://github.com/triatomic/contraZH/pull/378) |
-| [43. Selected portraits, command buttons and control-group cards use a crisp light outline instead…](#change-43) | Historical source; port pending |
+| [42. The right Pro HUD panel is 25% wider and taller, anchored to the bottom-right corner](#change-42) | [#378](https://github.com/triatomic/contraZH/pull/378), [#412](https://github.com/triatomic/contraZH/pull/412) |
+| [43. Selected portraits, command buttons and control-group cards use a crisp light outline instead…](#change-43) | [#410](https://github.com/triatomic/contraZH/pull/410) |
 | [44. The left minimap retains its plain HUD background while radar is unavailable](#change-44) | [blank offline radar drawing path; verified plain USA, China, GLA and observer backgrounds in December Dev Pro data in main](https://github.com/triatomic/contraZH/commit/37c029812e1c) |
 | [45. Removed thin dark horizontal lines over the battlefield caused by texture wrapping at HUD image…](#change-45) | [#347](https://github.com/triatomic/contraZH/pull/347) |
 | [46. Smaller effects sit sixteen UI units above money, leaving a clear gap to the panel](#change-46) | Historical source; port pending |
 | [47. The effect row contains combat buffs and debuffs](#change-47) | [#350](https://github.com/triatomic/contraZH/pull/350), [#349](https://github.com/triatomic/contraZH/pull/349), [#356](https://github.com/triatomic/contraZH/pull/356), [#357](https://github.com/triatomic/contraZH/pull/357), [#367](https://github.com/triatomic/contraZH/pull/367) |
 | [48. Alt shows attack ranges for all visible selected armed objects, including firing passengers and…](#change-48) | [#388](https://github.com/triatomic/contraZH/pull/388), [#389](https://github.com/triatomic/contraZH/pull/389), [#402](https://github.com/triatomic/contraZH/pull/402), [#401](https://github.com/triatomic/contraZH/pull/401), [#400](https://github.com/triatomic/contraZH/pull/400) |
 | [49. Placement previews and selected buildings under construction show available combat weapon,…](#change-49) | [#365](https://github.com/triatomic/contraZH/pull/365), [#382](https://github.com/triatomic/contraZH/pull/382), [#402](https://github.com/triatomic/contraZH/pull/402) |
-| [50. Ability, weapon, production and research timers show centered remaining seconds with small…](#change-50) | [#381](https://github.com/triatomic/contraZH/pull/381), [#390](https://github.com/triatomic/contraZH/pull/390) |
-| [51. The selected or explicitly Tab-focused unit shows timed ability use in the action-queue HUD area](#change-51) | Historical source; port pending |
+| [50. Ability, weapon, production and research timers show centered remaining seconds with small…](#change-50) | [#381](https://github.com/triatomic/contraZH/pull/381), [#390](https://github.com/triatomic/contraZH/pull/390), [#411](https://github.com/triatomic/contraZH/pull/411) |
+| [51. The selected or explicitly Tab-focused unit shows timed ability use in the action-queue HUD area](#change-51) | [#414](https://github.com/triatomic/contraZH/pull/414) |
 | [52. Holding Alt shows the current and next production portraits above each owned building](#change-52) | [#346](https://github.com/triatomic/contraZH/pull/346), [#404](https://github.com/triatomic/contraZH/pull/404) |
-| [53. Producers inside tunnels or transports pause unit and upgrade queues, preserving progress and…](#change-53) | [#353](https://github.com/triatomic/contraZH/pull/353) |
+| [53. Producers inside tunnels or transports pause unit and upgrade queues, preserving progress and…](#change-53) | [#353](https://github.com/triatomic/contraZH/pull/353), [#418](https://github.com/triatomic/contraZH/pull/418) |
 | [54. Area abilities keep their aiming phase from hotkeys and buttons in all cast modes, showing the…](#change-54) | [#361](https://github.com/triatomic/contraZH/pull/361) |
 | [55. A uses the original red attack cursor; Ctrl uses its notched variant](#change-55) | [#386](https://github.com/triatomic/contraZH/pull/386), [#387](https://github.com/triatomic/contraZH/pull/387) |
 | [57. Dev and Merser install the newest versioned Generals Online package in the game folder](#change-57) | [#385](https://github.com/triatomic/contraZH/pull/385) |
-| [58. Merser follows the currently synced Dev !010 base at launcher update, then applies its sealed…](#change-58) | Historical source; port pending |
+| [58. Merser follows the currently synced Dev !010 base at launcher update, then applies its sealed…](#change-58) | [#417](https://github.com/triatomic/contraZH/pull/417) |
 | [59. Corrected six GLA Command Truck menus that referenced an upgrade instead of its command button…](#change-59) | [#399](https://github.com/triatomic/contraZH/pull/399) |
-| [60. Overlapping edits, missing patch targets, source changes during preparation and a changed Dev…](#change-60) | Historical source; port pending |
-| [61. Installation verifies complete release files, rolls back interrupted changes, preserves…](#change-61) | Historical source; port pending |
-| [62. Merser installs only files declared in its release list](#change-62) | [#398](https://github.com/triatomic/contraZH/pull/398) |
+| [60. Overlapping edits, missing patch targets, source changes during preparation and a changed Dev…](#change-60) | [#417](https://github.com/triatomic/contraZH/pull/417) |
+| [61. Installation verifies complete release files, rolls back interrupted changes, preserves…](#change-61) | [#415](https://github.com/triatomic/contraZH/pull/415) |
+| [62. Merser installs only files declared in its release list](#change-62) | [#398](https://github.com/triatomic/contraZH/pull/398), [#415](https://github.com/triatomic/contraZH/pull/415) |
 | [64. Current Dev power penalties and per-ability power requirements are supported](#change-64) | [per-ability low-power validation in main](https://github.com/triatomic/contraZH/commit/f296718fa) |
 | [65. GLA recycling wrecks no longer show floating white lifetime bars](#change-65) | [#343](https://github.com/triatomic/contraZH/pull/343) |
