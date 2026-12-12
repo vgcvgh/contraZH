@@ -80,16 +80,97 @@ namespace ContraDevSync
             readonly DownloadMeter meter = new DownloadMeter();
             readonly long total;
             long bytes; double lastReport;
+            readonly string source, archive;
+            readonly long maximum;
+            long recoveryBudget = 16 * 1024 * 1024;
+            string manifestVersion;
             public Reader(long totalBytes) { total = totalBytes; }
+            public Reader(long totalBytes, string game, string root, Settings config, string channel) : this(totalBytes)
+            {
+                if (game == null || channel != "Dev" || config.PreparedBase) return;
+                Paths.CheckArchiveName(config.TargetArchive);
+                archive = FileTransaction.Target(game, config.TargetArchive);
+                maximum = config.MaximumSourceBytes;
+                source = root;
+            }
+            DeltaManifest ReadIndex()
+            {
+                var folder = Path.Combine(source, "__ContraUpdater");
+                var path = Path.Combine(folder, "latest.json");
+                Paths.SafeCloudPath(folder); Paths.SafeCloudPath(path);
+                if (new FileInfo(path).Length > 8 * 1024 * 1024) throw new LocalUpdateException("Oversized Dropbox index.");
+                var index = Json.Read<DeltaManifest>(path);
+                if (index == null) throw new LocalUpdateException("Empty Dropbox index.");
+                index.Validate(maximum);
+                if (manifestVersion != null && manifestVersion != index.Version)
+                    throw new LocalUpdateException("The Dropbox index changed during recovery. Retry after syncing.");
+                return index;
+            }
+            public void CheckRecovery()
+            {
+                if (manifestVersion != null) ReadIndex();
+            }
+            // Only reuse a local model when Windows reported ERROR_CRC and the
+            // Dropbox content hash independently confirms the installed bytes.
+            bool RecoverModel(AssetFile file, CancellationToken token)
+            {
+                if (archive == null || file.Size <= 0 || file.Size > recoveryBudget ||
+                    !file.Name.StartsWith(@"Art\", StringComparison.OrdinalIgnoreCase) ||
+                    !file.Name.EndsWith(".w3d", StringComparison.OrdinalIgnoreCase) ||
+                    !File.Exists(archive)) return false;
+                var path = Path.Combine(source, "__ContraUpdater", "latest.json");
+                if (!File.Exists(path) || File.GetLastWriteTimeUtc(path).Ticks < file.Ticks) return false;
+                token.ThrowIfCancellationRequested();
+                var index = ReadIndex();
+                var expected = index.Files.SingleOrDefault(f => Paths.Asset(f.Path).Equals(file.Name, StringComparison.OrdinalIgnoreCase));
+                if (expected == null || expected.Size != file.Size) return false;
+                Paths.PlainFile(archive);
+                var entry = BigArchive.Read(archive).Entries.SingleOrDefault(e => e.Name.Equals(file.Name, StringComparison.OrdinalIgnoreCase));
+                if (entry == null || entry.Size != file.Size) return false;
+                byte[] data;
+                using (var reader = new BinaryReader(File.OpenRead(archive))) {
+                    reader.BaseStream.Position = entry.Offset;
+                    data = reader.ReadBytes(checked((int)entry.Size));
+                }
+                if (data.Length != file.Size || DropboxContentHash.Stream(new MemoryStream(data), data.Length, token) != expected.Hash) return false;
+                Snapshot.AssertFile(file);
+                manifestVersion = index.Version;
+                recoveryBudget -= data.Length;
+                file.VerifiedArt = data;
+                ProgressScope.Stage("Verified installed model against the Dropbox index: " + file.Name);
+                return true;
+            }
             public string Read(AssetFile file, Stream output, CancellationToken token)
             {
                 Snapshot.AssertFile(file);
-                using (var input = new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan))
+                token.ThrowIfCancellationRequested();
+                if (file.VerifiedArt != null && output != null) {
+                    output.Write(file.VerifiedArt, 0, file.VerifiedArt.Length);
+                    bytes += file.Size;
+                    return Hashing.Bytes(file.VerifiedArt);
+                }
+                long previous = bytes;
+                try { return ReadSource(file, output, token); }
+                catch (IOException ex) when (output == null && ex.HResult == unchecked((int)0x80070017)) {
+                    if (!RecoverModel(file, token)) throw;
+                    bytes = previous + file.Size;
+                    return Hashing.Bytes(file.VerifiedArt);
+                }
+            }
+            string ReadSource(AssetFile file, Stream output, CancellationToken token)
+            {
+                // Overlapped reads of a damaged, hydrated placeholder can complete
+                // with invalid data. Keep timed reads for remote and online-only files.
+                bool timed = file.FullPath.StartsWith(@"\\", StringComparison.Ordinal) ||
+                    ((uint)File.GetAttributes(file.FullPath) & (0x1000u | 0x40000u | 0x400000u)) != 0;
+                var options = timed ? FileOptions.Asynchronous | FileOptions.SequentialScan : FileOptions.None;
+                using (var input = new FileStream(file.FullPath, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, options))
                 using (var hash = SHA256.Create()) {
                     byte[] buffer = new byte[262144]; long count = 0;
                     while (true) {
                         token.ThrowIfCancellationRequested(); int n;
-                        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token)) {
+                        if (!timed) n = input.Read(buffer, 0, buffer.Length);
+                        else using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(token)) {
                             timeout.CancelAfter(TimeSpan.FromSeconds(90));
                             try { n = input.ReadAsync(buffer, 0, buffer.Length, timeout.Token).GetAwaiter().GetResult(); }
                             catch (OperationCanceledException) { token.ThrowIfCancellationRequested(); throw new LocalUpdateException("Dropbox is not responding. Resume its sync, then retry the update."); }
@@ -161,12 +242,12 @@ namespace ContraDevSync
                 progress("Checking local update folder..."); ProgressScope.Stage("Checking local update folder...");
                 var files = ChannelRelease.SelectFiles(source, config.Channel, TreeSnapshot.Inventory(source), OnlinePackage.FromDev(config, source));
                 CheckFiles(files, config); RequestOffline(files, token);
-                Action checkSource = () => Same(files, source, config.Channel, OnlinePackage.FromDev(config, source));
+                var verifier = new Reader(files.Sum(f => f.Size), game, source, config, config.Channel);
+                Action checkSource = () => { Same(files, source, config.Channel, OnlinePackage.FromDev(config, source)); verifier.CheckRecovery(); };
                 int version = watch.Changes;
                 if (token.WaitHandle.WaitOne(config.QuietMilliseconds)) token.ThrowIfCancellationRequested();
                 watch.Assert(version); checkSource();
-                var reader = new Reader(files.Sum(f => f.Size));
-                foreach (var file in files) { token.ThrowIfCancellationRequested(); file.Hash = reader.Read(file, null, token); }
+                foreach (var file in files) { token.ThrowIfCancellationRequested(); file.Hash = verifier.Read(file, null, token); }
                 watch.Assert(version); checkSource();
                 var snapshot = Tree(source, files);
                 ChannelRelease.Verify(source, config.Channel, files, token);
@@ -183,7 +264,7 @@ namespace ContraDevSync
                 bool keep = false;
                 try {
                     string treeRoot = Path.Combine(stage, "files"); Directory.CreateDirectory(treeRoot);
-                    var stagedFiles = new List<AssetFile>(); reader = new Reader(snapshot.Bytes);
+                    var stagedFiles = new List<AssetFile>(); var reader = new Reader(snapshot.Bytes);
                     foreach (var file in files) {
                         token.ThrowIfCancellationRequested(); string destination = FileTransaction.Target(treeRoot, file.Name); Directory.CreateDirectory(Path.GetDirectoryName(destination));
                         using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {

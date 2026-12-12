@@ -158,6 +158,7 @@ namespace ContraDevSync
     {
         public string Name, FullPath, Hash;
         public long Size, Ticks;
+        internal byte[] VerifiedArt { get; set; }
     }
     public sealed class Snapshot
     {

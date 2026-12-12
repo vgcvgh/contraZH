@@ -40,3 +40,9 @@ transaction and patching interfaces, but LocalFolder is the only mode emitted
 by this build script. The old publisher is not included or required.
 
 MerserBaseSync composes Dev and Merser in a verified local cache. DevOverlay.json declares the compatible Dev engine hash, overrides and text patches. ReleaseTool enables FollowDev when that policy exists. A new engine or conflicting text requires a compatible Merser release.
+
+Build input SHA-256 for the December 12 release
+b41d12cc4812f73184ade37148f9fd28c29eb161b309fe4b456f4e5bf91726c1
+
+Channel tests
+  .\build\ChannelTests.exe .\channel-test-run .\Contra_Launcher.original.exe .\build\Contra_Launcher.exe

@@ -55,7 +55,7 @@ class ChannelTests
                 }
             });
             string package1 = "genonline_zerohour@2026.12.1.gpk";
-            string package2 = "genonline_zerohour@2026.12.2.gpk";
+            string package2 = "genonline_zerohour@2026.12.3.gpk";
             string package10 = "genonline_zerohour@2026.12.10.gpk";
             string archive = Path.Combine(game, "!!!ContraX_Dev.big");
             string packages = Path.Combine(root, "packages");

@@ -37,14 +37,16 @@ namespace ContraDevSync
             return source;
         }
 
-        static TreeSnapshot Capture(string root, string channel, Settings config, CancellationToken token)
+        static TreeSnapshot Capture(string root, string channel, Settings config, CancellationToken token,
+            string game = null, Action<Action> registerCheck = null)
         {
             var files = ChannelRelease.SelectFiles(root, channel, TreeSnapshot.Inventory(root));
             LocalFolderSync.CheckFiles(files, config);
             LocalFolderSync.RequestOffline(files, token);
             if (token.WaitHandle.WaitOne(config.QuietMilliseconds)) token.ThrowIfCancellationRequested();
-            var reader = new LocalFolderSync.Reader(files.Sum(f => f.Size));
+            var reader = new LocalFolderSync.Reader(files.Sum(f => f.Size), game, root, config, channel);
             foreach (var file in files) file.Hash = reader.Read(file, null, token);
+            if (registerCheck != null) registerCheck(reader.CheckRecovery);
             LocalFolderSync.Same(files, root, channel);
             ChannelRelease.Verify(root, channel, files, token);
             return LocalFolderSync.Tree(root, files);
@@ -67,11 +69,13 @@ namespace ContraDevSync
                 progress("Checking Dev base and Merser changes...");
                 string manifest = Path.Combine(merser, ChannelRelease.Manifest);
                 string manifestHash = Hashing.File(manifest, token);
-                var ds = Capture(dev, "Dev", config, token);
+                Action checkRecovery = null;
+                var ds = Capture(dev, "Dev", config, token, game, check => checkRecovery = check);
                 var ms = Capture(merser, "Merser", config, token);
                 int dv = dw.Changes, mv = mw.Changes;
                 Action assertSources = () => {
                     dw.Assert(dv); mw.Assert(mv);
+                    checkRecovery();
                     LocalFolderSync.Same(ds.Files, dev, "Dev"); LocalFolderSync.Same(ms.Files, merser, "Merser");
                     if (Hashing.File(manifest, token) != manifestHash) throw new LocalUpdateException("The Merser release changed. Retry after syncing.");
                 };
@@ -142,7 +146,9 @@ namespace ContraDevSync
             foreach (var file in files.Values) {
                 token.ThrowIfCancellationRequested(); Snapshot.AssertFile(file);
                 string target = FileTransaction.Target(output, file.Name); Directory.CreateDirectory(Path.GetDirectoryName(target));
-                File.Copy(file.FullPath, target);
+                if (file.VerifiedArt == null) File.Copy(file.FullPath, target);
+                else using (var stream = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    stream.Write(file.VerifiedArt, 0, file.VerifiedArt.Length);
                 if (Hashing.File(target, token) != file.Hash) throw new LocalUpdateException("A source file changed: " + file.Name);
                 Snapshot.AssertFile(file);
             }
